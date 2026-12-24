@@ -34,7 +34,9 @@ class Observed:
             if minute not in points:
                 return f"{ref} does not exist"
             number = re.fullmatch(r"(-?\d+(?:\.\d+)?) ?(?:%|ms)?", quote)      # the value and nothing else
-            if not number or abs(float(number[1]) - points[minute]) >= 0.051:
+            if not number:
+                return f"{ref}: quote must be only the number, with no other words"
+            if abs(float(number[1]) - points[minute]) >= 0.051:
                 return f"{ref} is {points[minute]}, not '{item.quote}'"
         elif item.source == "log":
             line = self._logs.get(ref)
@@ -75,5 +77,6 @@ def check_output(contract: type[Contract], raw, observed: Observed, seen: set[st
     if isinstance(output, Plan):
         names = [task.specialist for task in output.tasks]
         if len(names) != len(set(names)):
-            problems.append("tasks: at most one task per specialist")
+            twice = ", ".join(sorted({name for name in names if names.count(name) > 1}))
+            problems.append(f"tasks: at most one task per specialist, but {twice} has more than one. Merge them into one task with one question")
     return (None, problems) if problems else (output, [])
