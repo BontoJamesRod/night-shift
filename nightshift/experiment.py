@@ -12,9 +12,11 @@ import asyncio
 import json
 import math
 import random
+import shutil
 import statistics
 import sys
 from datetime import date
+from pathlib import Path
 
 from .agents.claude import key_is_set
 from .app import DATA, OPEN_LIMITS, RECORDINGS, RESULTS, engine_for, record
@@ -65,12 +67,12 @@ def estimate(model: str, incidents: list[str], repeats: int) -> tuple[float, str
     return total, "; ".join(basis)
 
 
-async def run_all(model: str, incidents: list[str], repeats: int, max_usd: float, kind: str = "claude") -> None:
+async def run_all(model: str, incidents: list[str], repeats: int, max_usd: float, kind: str = "claude", only: int | None = None) -> None:
     RESULTS.mkdir(exist_ok=True)
     store = Store(DATA / "night.db")
     finished = {(r["incident"], r["flow"], r["repeat"]) for r in load(model)}
-    jobs = [(i, f, n) for n in range(repeats) for i in incidents for f in ("single", "team") if (i, f, n) not in finished]
-    random.Random(5).shuffle(jobs)          # so neither side always runs at a busier time
+    jobs = [(i, f, n) for n in ([only] if only is not None else range(repeats)) for i in incidents for f in ("single", "team") if (i, f, n) not in finished]
+    random.Random(5 + (only or 0)).shuffle(jobs)          # so neither side always runs at a busier time
     spent, limits, gate = 0.0, OPEN_LIMITS if kind == "open" else Limits(), asyncio.Semaphore(1 if kind == "open" else AT_ONCE)
     refused: list[str] = []
     set_aside = 0.0
@@ -118,6 +120,20 @@ async def run_all(model: str, incidents: list[str], repeats: int, max_usd: float
         print(f"\nStopped early: {refused[0]}. Run the same command again to carry on.")
 
 
+def collect(model: str, folder: Path) -> int:
+    """Bring together the results of several machines. A run already here is not added twice."""
+    rows = {(r["incident"], r["flow"], r["repeat"]): r for r in load(model)}
+    for path in sorted(folder.rglob(_path(model).name)):
+        for line in path.read_text("utf-8").splitlines():
+            row = json.loads(line)
+            rows.setdefault((row["incident"], row["flow"], row["repeat"]), row)
+            recorded = next(folder.rglob(f"{row['run_id']}.json"), None)
+            if recorded:
+                shutil.copy(recorded, RECORDINGS / recorded.name)
+    _path(model).write_text("".join(json.dumps(rows[key]) + "\n" for key in sorted(rows)), "utf-8")
+    return len(rows)
+
+
 def wilson(good: int, total: int) -> tuple[float, float]:
     """95% interval for a success rate. Honest about how little a few runs can show."""
     if not total:
@@ -163,9 +179,10 @@ def command(args) -> None:
     if args.open:
         args.model = args.open
         if args.action == "run":
-            asyncio.run(run_all(args.open, args.incidents, args.runs, math.inf, "open"))
-            write_summary(args.open)
+            asyncio.run(run_all(args.open, args.incidents, args.runs, math.inf, "open", args.repeat))
             return
+    if args.action == "collect":
+        print(f"{collect(args.model, args.folder)} runs collected.")
     usd, basis = estimate(args.model, args.incidents, args.runs)
     if args.action == "estimate":
         print(f"{args.model}, {len(args.incidents)} incidents, {args.runs} runs a side.\nStill to run: about ${usd:.2f} ({basis}).")

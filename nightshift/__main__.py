@@ -10,6 +10,7 @@ import os
 import shutil
 import sys
 import zipfile
+from pathlib import Path
 
 from .agents.claude import key_is_set
 from .agents.prices import DEFAULT_MODEL, PRICES
@@ -45,11 +46,13 @@ def main() -> None:
     save.add_argument("run_id")
     commands.add_parser("site", help="build a static replay site in ./site")
     exp = commands.add_parser("experiment", help="one agent against the team")
-    exp.add_argument("action", choices=["estimate", "run", "report"])
+    exp.add_argument("action", choices=["estimate", "run", "report", "collect"])
     exp.add_argument("--model", choices=PRICES, default=DEFAULT_MODEL)
     exp.add_argument("--open", metavar="MODEL", help="use an open model served by Ollama instead: free, but slow")
     exp.add_argument("--runs", type=int, default=3)
     exp.add_argument("--incidents", nargs="*", choices=list(INCIDENTS), default=list(INCIDENTS))
+    exp.add_argument("--repeat", type=int, help="run only this repeat, counting from 0, so that machines can share the work")
+    exp.add_argument("--folder", type=Path, help="for collect: where the other machines' results were downloaded")
     exp.add_argument("--max-usd", type=float, help="stop starting new runs once this much is spent (required for run)")
     args = parser.parse_args()
     try:

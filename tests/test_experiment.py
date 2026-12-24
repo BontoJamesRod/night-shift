@@ -64,3 +64,22 @@ def test_intervals_are_wide_for_few_runs():
 def test_a_run_where_no_model_answered_is_not_a_result(lab, capsys):
     asyncio.run(experiment.run_all("m", ["bad-deploy"], 1, 10, "open"))      # the scripted stand-ins never call a model
     assert experiment.load("m") == [] and "no model ever answered" in capsys.readouterr().out
+
+
+def test_results_from_several_machines_are_joined_once(lab, tmp_path, monkeypatch):
+    import json
+    monkeypatch.setattr(experiment, "RECORDINGS", tmp_path / "kept")
+    (tmp_path / "kept").mkdir()
+    parts = tmp_path / "parts"
+    for machine in range(3):
+        (parts / str(machine)).mkdir(parents=True)
+        row = {"incident": "bad-deploy", "flow": "team", "repeat": machine % 2, "run_id": f"r{machine}"}
+        (parts / str(machine) / "runs-m.jsonl").write_text(json.dumps(row) + "\n")
+        (parts / str(machine) / f"r{machine}.json").write_text("{}")
+    assert experiment.collect("m", parts) == 2 and experiment.collect("m", parts) == 2
+    assert [r["run_id"] for r in experiment.load("m")] == ["r0", "r1"]
+
+
+def test_one_machine_can_run_one_repeat(lab, capsys):
+    asyncio.run(experiment.run_all("m", ["false-alarm"], 3, 10, "scripted", only=2))
+    assert {r["repeat"] for r in experiment.load("m")} == {2}
