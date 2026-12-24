@@ -1,0 +1,6 @@
+*
+!requirements.txt
+!nightshift
+!recordings
+!results
+**/__pycache__

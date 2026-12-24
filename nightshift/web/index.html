@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en" data-mode="live">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="A team of agents investigates outages in a sandbox shop. A person approves every fix.">
+<title>Night Shift</title>
+<meta name="theme-color" content="#b9cdc2">
+<meta property="og:title" content="Night Shift">
+<meta property="og:description" content="Break a small shop in 14 ways and watch a team of agents work out why.">
+<link rel="icon" href="icon.svg">
+<link rel="preload" href="fonts/b612-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1>Night Shift</h1>
+  <p class="lead">Break the shop. Agents work out why. You decide on the fix.</p>
+  <dl class="readouts">
+    <div><dt>Shop clock</dt><dd id="clock">--:--</dd></div>
+    <div><dt>Run time</dt><dd id="elapsed">0 s</dd></div>
+    <div><dt>Spent</dt><dd id="spent">$0.00</dd></div>
+  </dl>
+</header>
+<noscript><p class="notice">Night Shift draws its timeline with JavaScript, which is switched off in this browser.</p></noscript>
+<p id="offline" class="notice" role="alert" hidden></p>
+<main>
+  <section aria-labelledby="faults-title">
+    <div class="row">
+      <h2 id="faults-title">Choose a fault</h2>
+      <form id="setup" class="setup">
+        <label>Investigated by <select id="flow"><option value="team">Team with reviewer</option><option value="single">One agent</option></select></label>
+        <label>Using <select id="kind"></select></label>
+        <label id="mishap-label">Staged failure <select id="mishap"><option value="">None</option></select></label>
+      </form>
+    </div>
+    <div id="tiles" class="tiles"></div>
+    <p id="message" class="message" role="status"></p>
+  </section>
+
+  <section id="run" aria-labelledby="run-title" hidden>
+    <div class="row">
+      <div><h2 id="run-title"></h2><p id="run-note" class="quiet"></p></div>
+      <div class="setup">
+        <button type="button" id="again" hidden>Replay this run</button>
+        <label class="past">Past runs <select id="past"></select></label>
+      </div>
+    </div>
+    <div id="transport" class="transport">
+      <button type="button" id="play">Pause</button>
+      <input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Position in the run">
+      <label>Speed <select id="speed"><option value="1">1x</option><option value="4">4x</option><option value="12">12x</option></select></label>
+    </div>
+    <div id="chart" class="panel chart"></div>
+    <ol id="log" class="panel vertical"></ol>
+    <div id="decision"></div>
+    <div class="columns">
+      <article id="report" class="panel"></article>
+      <article id="detail" class="panel" aria-live="off"></article>
+    </div>
+    <div id="shop" class="panel shop" hidden>
+      <h3>Try the shop yourself</h3>
+      <div class="buttons" id="pages"></div>
+      <p id="visit" class="mono" role="status">Visit a page to see what a customer sees right now.</p>
+    </div>
+  </section>
+
+  <section aria-labelledby="how-title" class="panel how">
+    <h2 id="how-title">How it works</h2>
+    <div class="scroll" tabindex="0" role="region" aria-label="Architecture diagram">
+      <img src="architecture.svg" width="960" height="600" loading="lazy" alt="An alert reaches the lead agent, which plans. Three specialists read logs, changes and metrics at the same time. The lead decides, a reviewer tries to disprove it, and code writes the report. A person approves before the shop is changed. Every step is saved.">
+    </div>
+    <dl class="facts">
+      <div><dt>Evidence is checked</dt><dd>Every claim must cite a record. Code confirms that it exists, that this agent read it, and that the quote matches.</dd></div>
+      <div><dt>Agents only read</dt><dd>No agent has a tool that changes the shop. A person approves the exact fix, and then code applies it.</dd></div>
+      <div><dt>It stops</dt><dd>Each step gets three tries. Each run has a time limit and a spending cap, and the reviewer gets one challenge.</dd></div>
+      <div><dt>It survives a crash</dt><dd>Finished steps are saved as they happen, so a restarted run picks up where it was cut off.</dd></div>
+    </dl>
+  </section>
+
+  <section aria-labelledby="exp-title" id="experiment" class="panel"><h2 id="exp-title">Is a team worth it?</h2><div id="exp"></div></section>
+</main>
+<footer><p>Quillfish is an invented shop. Its customers, orders and outages are made up.</p></footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>

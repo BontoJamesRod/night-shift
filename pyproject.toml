@@ -1,0 +1,23 @@
+# Settings for the test runner and the linter. The app itself is run from this folder, not installed.
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 180
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC", "RUF"]
+ignore = [
+    "S101",     # assert is how pytest works
+    "S311",     # random is for made-up customers, never for secrets
+    "S603",     # tests start this project's own process
+    "E731",     # short named lambdas are fine
+    "ASYNC230", # these files are tiny and local
+]
+
+[tool.ruff.lint.per-file-ignores]
+"nightshift/agents/prompts.py" = ["E501"]       # prose
+"nightshift/shop/catalogue.py" = ["E501"]
+"tests/*" = ["E402", "E501", "S105", "S106", "RUF059", "B023"]
