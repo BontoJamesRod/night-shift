@@ -1,5 +1,9 @@
 # Night Shift
 
+[![Checks](https://github.com/BontoJamesRod/night-shift/actions/workflows/ci.yml/badge.svg)](https://github.com/BontoJamesRod/night-shift/actions/workflows/ci.yml)
+
+**[Open the live replay site](https://bontojamesrod.github.io/night-shift/)**. There is nothing to install. Choose a fault, or set "Staged failure" to "Lead blames the wrong thing" to watch the reviewer catch a mistake.
+
 Night Shift investigates website outages with a team of AI agents. A lead plans the work, three specialists read logs, changes and metrics at the same time, and a reviewer tries to prove the conclusion wrong. A person approves any fix.
 
 The shop it looks after, Quillfish, is invented and runs in a folder on your machine. You can break it in 14 repeatable ways.
@@ -13,6 +17,8 @@ The shop it looks after, Quillfish, is invented and runs in a folder on your mac
 You need Python 3.12 or later.
 
 ```
+git clone https://github.com/BontoJamesRod/night-shift
+cd night-shift
 python -m venv .venv
 .venv\Scripts\activate          # macOS or Linux: source .venv/bin/activate
 pip install -r requirements.txt
