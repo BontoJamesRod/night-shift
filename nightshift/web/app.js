@@ -152,7 +152,7 @@ function drawChart(v, span) {
   if (width <= 0) return;
   const lanes = [...new Set([...v.nodes.values()].map((n) => n.role))]
     .sort((a, b) => Object.keys(WHO).indexOf(a) - Object.keys(WHO).indexOf(b));
-  if (!lanes.length) { box.replaceChildren(h("p", { class: "quiet" }, "Opening the shop and breaking it...")); return; }
+  if (!lanes.length) { box.replaceChildren(h("p", { class: "quiet" }, run.live ? "Opening the shop and breaking it..." : "Loading...")); return; }
   const left = 82, row = 46, top = 10, barH = 24;
   const x = (s) => left + (s / span) * (width - left - 8);
   const y = (role) => top + lanes.indexOf(role) * row;
@@ -212,7 +212,7 @@ function drawVertical(v) {
       h("span", {}, `${WHO[n.role]}: ${n.title.toLowerCase()}`), h("span", { class: "mono" }, n.state === "working" ? "..." : secs(time)),
       h("small", {}, [n.state, n.tools.length && plural(n.tools.length, "lookup"), n.usd && money(n.usd)].filter(Boolean).join(", "))));
   }));
-  if (!$("log").children.length) $("log").append(h("li", { class: "opening quiet" }, "Opening the shop and breaking it..."));
+  if (!$("log").children.length) $("log").append(h("li", { class: "opening quiet" }, run.live ? "Opening the shop and breaking it..." : "Loading..."));
   if (focused) $("log").querySelector(`[data-id="${CSS.escape(focused)}"]`)?.focus();
 }
 
@@ -299,6 +299,7 @@ function open(info, live) {
   $("run-note").textContent = `${who}. ${info.flow === "team" ? "Team with reviewer" : "One agent"}. ${live ? (info.local ? "Live in this browser" : "Live") : info.local ? "Replayed from this browser" : `Recorded ${new Date(info.created * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}`}.${info.mishap ? ` Staged failure: ${mishapName(info.mishap).toLowerCase()}.` : ""}`;
   $("past").value = info.id;
   $("visit").textContent = "Visit a page to see what a customer sees right now.";
+  draw();                                 // clears the last run straight away
 }
 
 function follow(info) {

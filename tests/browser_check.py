@@ -1,9 +1,10 @@
 """Use Night Shift in a real browser, at desktop and phone sizes. Not part of pytest.
 
-    python tests/browser_check.py            # or add: site, live
+    python tests/browser_check.py            # or add: site, live, wasm
 
 It checks the replay site (a fresh build) and the live server (on temporary data):
 a run, an approval, a rejection, a staged failure, and a crash with a resume.
+Then it does the same with no server, with Python running inside the page.
 """
 import functools
 import http.server
@@ -45,11 +46,53 @@ def fits(page, where):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"{where} is wider than the screen"
 
 
-def replay_site(browser):
+def serve_site():
+    """Build the site once and serve it from this process."""
     subprocess.run([sys.executable, "-m", "nightshift", "site"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
     server = Files(("127.0.0.1", 0), functools.partial(Quiet, directory=ROOT / "site"))
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    url = f"http://127.0.0.1:{server.server_port}/"
+    return server, f"http://127.0.0.1:{server.server_port}/"
+
+
+def in_browser(browser):
+    """The same project with no server: Python runs in the page. Needs the internet, to fetch Pyodide."""
+    server, url = serve_site()
+    for name in ("desktop", "phone"):
+        width, height = SIZES[name]
+        page = browser.new_page(viewport={"width": width, "height": height})
+        errors = watch(page)
+        page.goto(url)
+        page.get_by_role("button", name="Run it live here").click()
+        expect(page.locator("#message")).to_contain_text("Ready", timeout=90_000)
+        if name == "desktop":
+            page.click("[data-id=payments-down]")
+            page.get_by_role("button", name="Approve fix").wait_for(timeout=40_000)
+            page.get_by_role("button", name="Check out").click()
+            expect(page.locator("#visit")).to_contain_text("502")
+            page.get_by_role("button", name="Approve fix").click()
+            expect(page.locator("#decision")).to_contain_text("healthy again", timeout=20_000)
+            page.get_by_role("button", name="Check out").click()
+            expect(page.locator("#visit")).to_contain_text("Works")
+            page.get_by_role("button", name="Replay this run").click()
+            expect(page.locator("#run-note")).to_contain_text("Replayed")
+            print("in the browser: broken, approved, repaired and replayed")
+        page.select_option("#mishap", "misjudge")
+        page.click("[data-id=broken-migration]")                # needs a real database lock
+        expect(page.locator("#run-title")).to_have_text("Broken migration")
+        page.get_by_role("button", name="Pull the plug").click(timeout=30_000)
+        page.get_by_role("button", name="Resume").click(timeout=60_000)
+        page.get_by_role("button", name="Approve fix").wait_for(timeout=40_000)
+        expect(page.locator("#report")).to_contain_text("failed migration")
+        expect(page.locator("#report")).to_contain_text("disproved the first diagnosis")
+        fits(page, f"live in the browser, {name}")
+        assert not errors, errors
+        page.close()
+        print(f"in the browser, {name}: killed mid-run and resumed, and the reviewer caught the staged mistake")
+    server.shutdown()
+
+
+def replay_site(browser):
+    server, url = serve_site()
     for name, (width, height) in SIZES.items():
         page = browser.new_page(viewport={"width": width, "height": height}, reduced_motion="reduce")
         errors = watch(page)
@@ -159,6 +202,6 @@ if __name__ == "__main__":
             browser = p.chromium.launch()
         except Exception:
             browser = p.chromium.launch(channel="msedge")
-        for part in sys.argv[1:] or ["site", "live"]:
-            {"site": replay_site, "live": live_server}[part](browser)
+        for part in sys.argv[1:] or ["site", "live", "wasm"]:
+            {"site": replay_site, "live": live_server, "wasm": in_browser}[part](browser)
         browser.close()

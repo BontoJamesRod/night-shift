@@ -2,7 +2,7 @@
 
 [![Checks](https://github.com/BontoJamesRod/night-shift/actions/workflows/ci.yml/badge.svg)](https://github.com/BontoJamesRod/night-shift/actions/workflows/ci.yml)
 
-**[Open the live replay site](https://bontojamesrod.github.io/night-shift/)**. There is nothing to install. Choose a fault, or set "Staged failure" to "Lead blames the wrong thing" to watch the reviewer catch a mistake.
+**[Open Night Shift in your browser](https://bontojamesrod.github.io/night-shift/)**. There is nothing to install. Press "Run it live here" and the whole Python project, shop included, runs inside the page: break the shop, approve the fix, or pull the plug mid-run and resume.
 
 Night Shift investigates website outages with a team of AI agents. A lead plans the work, three specialists read logs, changes and metrics at the same time, and a reviewer tries to prove the conclusion wrong. A person approves any fix.
 
@@ -45,9 +45,9 @@ On Windows, keep the project in a short path such as `C:\code\nightshift`. Very 
 
 ## Put it online
 
-**The replay site** is static, free to host and has nothing to attack. On GitHub, turn on Settings > Pages > Source: GitHub Actions, and [`pages.yml`](.github/workflows/pages.yml) publishes it on every push. For any other host, upload the `site` folder made by `python -m nightshift site`.
+**The site** is static, free to host and has no server to attack. It holds the recordings and the live version, which runs in the visitor's browser through [Pyodide](https://pyodide.org) ([`browser.py`](nightshift/browser.py)). On GitHub, turn on Settings > Pages > Source: GitHub Actions, and [`pages.yml`](.github/workflows/pages.yml) publishes it on every push. For any other host, upload the `site` folder made by `python -m nightshift site`.
 
-**The live demo** needs a host that runs containers:
+**The server version** needs a host that runs containers:
 
 ```
 docker build -t nightshift .
@@ -123,7 +123,7 @@ playwright install chromium
 python tests/browser_check.py
 ```
 
-`pytest` covers the orchestrator with agents that hang, crash, lie, overspend and obey a poisoned log. It kills a real process mid-run and resumes it. The browser check opens every recording at three screen sizes, then uses the live server: approve, reject, pull the plug, resume. [`ci.yml`](.github/workflows/ci.yml) runs all of this on GitHub, and builds the container.
+`pytest` covers the orchestrator with agents that hang, crash, lie, overspend and obey a poisoned log. It kills a real process mid-run and resumes it. The browser check opens every recording at three screen sizes, then uses the live server and the in-browser version: approve, reject, pull the plug, resume. [`ci.yml`](.github/workflows/ci.yml) runs all of this on GitHub, and builds the container.
 
 The recordings were made by a script that approved each fix. The exception is "Slow query" with the team, where the server was killed mid-run for real and nobody approved.
 
