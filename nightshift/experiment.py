@@ -17,7 +17,7 @@ import sys
 from datetime import date
 
 from .agents.claude import key_is_set
-from .app import DATA, OPEN_LIMITS, RESULTS, engine_for, record
+from .app import DATA, OPEN_LIMITS, RECORDINGS, RESULTS, engine_for, record
 from .core.engine import Limits
 from .core.store import Budget, Store
 from .shop.incidents import INCIDENTS
@@ -109,7 +109,7 @@ async def run_all(model: str, incidents: list[str], repeats: int, max_usd: float
             with open(_path(model), "a", encoding="utf-8") as f:
                 f.write(json.dumps(row) + "\n")
             if repeat == 0:
-                record(store, run_id)
+                record(store, run_id, RECORDINGS, correct=row["correct"])
             verdict = "correct" if row["correct"] else "WRONG " + ", ".join(row["causes"])
             print(f"{incident:18}{flow:7} run {repeat + 1}: {verdict:28} {row['seconds']:6.1f} s  ${row['usd']:.3f}   total ${spent:.2f}", flush=True)
 
@@ -133,14 +133,18 @@ def summarise(rows: list[dict]) -> dict:
         low, high = wilson(good, len(chosen))
         return {"runs": len(chosen), "correct": good, "low_pct": round(100 * low), "high_pct": round(100 * high),
                 "partly": sum(r["partly"] for r in chosen), "fix_correct": sum(r["fix_correct"] for r in chosen),
-                "median_s": round(statistics.median(r["seconds"] for r in chosen), 1), "mean_usd": round(statistics.mean(r["usd"] for r in chosen), 4)}
+                "median_s": round(statistics.median(r["seconds"] for r in chosen), 1), "mean_usd": round(statistics.mean(r["usd"] for r in chosen), 4),
+                "mean_tokens": round(statistics.mean(r.get("tokens_in", 0) + r.get("tokens_out", 0) for r in chosen))}
     table = []
     for incident in INCIDENTS.values():
         sides = {f: [r for r in rows if r["incident"] == incident.id and r["flow"] == f] for f in ("single", "team")}
         if all(sides.values()):
             entry = {"incident": incident.id, "title": incident.title, "difficulty": incident.difficulty, **{f: side(r) for f, r in sides.items()}}
             a, b = (entry[f]["correct"] / entry[f]["runs"] for f in ("single", "team"))
-            entry["better"] = "team" if b > a else "single" if a > b else "single, on cost" if entry["single"]["mean_usd"] < entry["team"]["mean_usd"] else "team, on cost"
+            paid = any(entry[f]["mean_usd"] for f in ("single", "team"))
+            price, unit = ("mean_usd", "cost") if paid else ("median_s", "time")       # an open model has no bill, so time decides
+            cheaper = "single" if entry["single"][price] < entry["team"][price] else "team"
+            entry["better"] = "team" if b > a else "single" if a > b else f"{cheaper}, on {unit}"
             table.append(entry)
     used = {t["incident"] for t in table}
     rows = [r for r in rows if r["incident"] in used]

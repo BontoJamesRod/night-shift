@@ -77,11 +77,11 @@ def visit_shop(run: dict, page: str) -> dict:
     return {"status": reply.status, "ms": round(reply.ms), "body": reply.body}
 
 
-def record(store: Store, run_id: str, folder: Path = RECORDINGS) -> Path:
+def record(store: Store, run_id: str, folder: Path = RECORDINGS, **extra) -> Path:
     """Save a run's history as a file that can be replayed with no key and no database."""
     folder.mkdir(exist_ok=True)
     path = folder / f"{run_id}.json"
-    path.write_text(json.dumps({**describe(store.run(run_id)), "events": store.events(run_id)}, ensure_ascii=False), "utf-8")
+    path.write_text(json.dumps({**describe(store.run(run_id)), **extra, "events": store.events(run_id)}, ensure_ascii=False), "utf-8")
     return path
 
 

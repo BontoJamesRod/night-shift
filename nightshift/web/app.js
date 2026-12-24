@@ -6,6 +6,7 @@ import * as local from "./live.js";
 const $ = (id) => document.getElementById(id);
 const WHO = { lead: "Lead", logs: "Logs", changes: "Changes", metrics: "Metrics", reviewer: "Reviewer", single: "One agent" };
 const MODEL = { "claude-opus-5-6": "Claude Opus 5.6", "claude-sonnet-5-6": "Claude Sonnet 5.6", "claude-haiku-5-5": "Claude Haiku 5.5" };
+const maker = (r) => r.kind === "scripted" ? "Scripted agents, no AI" : r.kind === "open" ? `Real AI: the open model ${r.model}` : MODEL[r.model] ?? r.model;
 const LONGEST_PAUSE = 1.5;      // seconds shown for time when no agent was working
 
 let site = null;                // incidents, runs and recordings
@@ -116,7 +117,7 @@ function draw() {
 
   $("clock").textContent = v.alert ? v.alert.raised_at : "--:--";
   $("elapsed").textContent = secs(t);
-  $("spent").textContent = run.info.kind === "scripted" ? "No AI" : money(v.usd);
+  $("spent").textContent = run.info.kind === "scripted" ? "No AI" : run.info.kind === "open" ? "Free" : money(v.usd);
   $("scrub").value = end ? Math.round((1000 * t) / end) : 0;
   $("play").textContent = run.playing ? "Pause" : t >= end ? "Play again" : "Play";
   $("transport").hidden = run.live;
@@ -197,8 +198,8 @@ function drawChart(v, span) {
     svg.append(h("path", { d: `M${x(v.decidedAt)} 0V${height - 20}`, stroke: "var(--ink)", "stroke-width": 2 }),
       h("text", { x: x(v.decidedAt) + (near ? -5 : 5), y: height - 24, class: "small", "text-anchor": near ? "end" : null }, v.decision.approve ? "approved" : "rejected"));
   }
-  const step = [1, 2, 5, 10, 20, 30, 60, 120, 300].find((s) => (s / span) * (width - left) > 70) ?? 600;
-  for (let s = 0; s < span; s += step) svg.append(h("text", { x: x(s), y: height - 4, class: "small" }, `${s} s`));
+  const step = [1, 2, 5, 10, 20, 30, 60, 120, 300, 600, 1200].find((s) => (s / span) * (width - left) > 70) ?? 1800;
+  for (let s = 0; s < span; s += step) svg.append(h("text", { x: x(s), y: height - 4, class: "small" }, step >= 60 ? `${s / 60} min` : `${s} s`));
   const focused = document.activeElement?.closest?.("#chart .bar")?.getAttribute("aria-label")?.split(",")[0];
   box.replaceChildren(svg);
   if (focused) [...svg.querySelectorAll('.bar[tabindex="0"]')].find((b) => b.getAttribute("aria-label").startsWith(focused))?.focus();
@@ -295,8 +296,7 @@ function open(info, live) {
   chosen = null; drawn = "";
   $("run").hidden = false;
   $("run-title").textContent = title(info.incident);
-  const who = info.kind === "scripted" ? "Scripted agents, no AI" : MODEL[info.model] ?? info.model;
-  $("run-note").textContent = `${who}. ${info.flow === "team" ? "Team with reviewer" : "One agent"}. ${live ? (info.local ? "Live in this browser" : "Live") : info.local ? "Replayed from this browser" : `Recorded ${new Date(info.created * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}`}.${info.mishap ? ` Staged failure: ${mishapName(info.mishap).toLowerCase()}.` : ""}`;
+  $("run-note").textContent = `${maker(info)}. ${info.flow === "team" ? "Team with reviewer" : "One agent"}. ${live ? (info.local ? "Live in this browser" : "Live") : info.local ? "Replayed from this browser" : `Recorded ${new Date(info.created * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}`}.${info.mishap ? ` Staged failure: ${mishapName(info.mishap).toLowerCase()}.` : ""}${info.correct === undefined ? "" : info.correct ? " Its answer was right." : " Its answer was wrong."}`;
   $("past").value = info.id;
   $("visit").textContent = "Visit a page to see what a customer sees right now.";
   draw();                                 // clears the last run straight away
@@ -329,7 +329,7 @@ async function replay(info) {
   try { mine.events = (await (info.local ? local.request(path) : get(path))).events; } catch { say("That recording could not be loaded."); return; }
   if (run !== mine) return;
   mine.end = clockOf(mine.events).at(-1).shown;
-  $("speed").value = mine.end > 60 ? "12" : mine.end > 20 ? "4" : "1";
+  $("speed").value = mine.end > 240 ? "60" : mine.end > 60 ? "12" : mine.end > 20 ? "4" : "1";
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) { mine.at = mine.end; mine.playing = false; }
   draw();
 }
@@ -352,10 +352,10 @@ async function choose(incident) {
   say("");
   const kind = $("kind").value, scripted = kind === "scripted" || kind === "browser", mishap = scripted ? $("mishap").value || null : null;
   const flow = $("flow").value;
-  if (kind === "recorded") {
+  if (kind.startsWith("recorded")) {
     $("mishap").value = "";                  // staged failures are recorded for one fault each
     showSetup();
-    const plain = site.recordings.filter((r) => r.incident === incident && !r.mishap);
+    const plain = site.recordings.filter((r) => r.incident === incident && !r.mishap && (r.kind === "scripted") === (kind === "recorded"));
     const found = plain.find((r) => r.flow === flow) ?? plain[0];
     if (!found) say(`There is no recording of ${title(incident).toLowerCase()} yet.`);
     else { if (found.flow !== flow) say(`There is no recording with ${flow === "team" ? "a team" : "one agent"}, so this is the other one.`); replay(found); }
@@ -388,16 +388,19 @@ function drawExperiment(x) {
     box.replaceChildren(h("p", {}, "This compares one agent with the team on the same incidents, model, tools and spending cap. It needs paid API access and has not been run, so there are no results to show."));
     return;
   }
-  const { single, team } = x.total, share = (s) => `${s.correct} of ${s.runs} correct (95% range ${s.low_pct} to ${s.high_pct}%), ${secs(s.median_s)} typical, ${money(s.mean_usd)} each`;
-  const better = { team: "Team", single: "One agent", "single, on cost": "Tie, one agent cheaper", "team, on cost": "Tie, team cheaper" };
+  const { single, team } = x.total, free = !single.mean_usd && !team.mean_usd;
+  const thousands = (n) => `${Math.round(n / 1000)}k`;
+  const share = (s) => `${s.correct} of ${s.runs} correct (95% range ${s.low_pct} to ${s.high_pct}%), ${secs(s.median_s)} typical, ${free ? `${thousands(s.mean_tokens)} tokens` : money(s.mean_usd)} each`;
+  const better = { team: "Team", single: "One agent", "single, on cost": "Tie, one agent cheaper", "team, on cost": "Tie, team cheaper",
+    "single, on time": "Tie, one agent faster", "team, on time": "Tie, team faster" };
+  const columns = [["correct", (s) => `${s.correct}/${s.runs}`], ["time", (s) => secs(s.median_s)], free ? ["tokens", (s) => thousands(s.mean_tokens)] : ["cost", (s) => money(s.mean_usd)]];
   box.replaceChildren(
-    h("p", {}, `${x.models.map((m) => MODEL[m] ?? m).join(", ")}, ${x.dates[0]}. ${x.complete ? "" : "Partial results: not every incident has three runs on each side yet."}`),
+    h("p", {}, `${x.models.map((m) => MODEL[m] ?? `The open model ${m}`).join(", ")}, ${x.dates[0]}. ${x.complete ? "" : "Partial results: not every incident has three runs on each side yet."}`),
     h("p", {}, h("b", {}, "One agent: "), share(single)), h("p", {}, h("b", {}, "Team: "), share(team)),
     h("div", { class: "scroll", tabindex: 0, role: "region", "aria-label": "Results by incident" }, h("table", {},
-      h("thead", {}, h("tr", {}, ...["Incident", "One agent", "Team", "One agent", "Team", "One agent", "Team", "Better"].map((t, i) => h("th", { class: i > 0 && i < 7 ? "n" : null, scope: "col" }, i > 0 && i < 7 ? `${t}, ${["correct", "time", "cost"][Math.floor((i - 1) / 2)]}` : t)))),
+      h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Incident"), columns.flatMap(([name]) => ["One agent", "Team"].map((who) => h("th", { class: "n", scope: "col" }, `${who}, ${name}`))), h("th", { scope: "col" }, "Better"))),
       h("tbody", {}, x.incidents.map((r) => h("tr", {}, h("td", {}, r.title),
-        ...["single", "team"].map((f) => h("td", { class: "n" }, `${r[f].correct}/${r[f].runs}`)), ...["single", "team"].map((f) => h("td", { class: "n" }, secs(r[f].median_s))),
-        ...["single", "team"].map((f) => h("td", { class: "n" }, money(r[f].mean_usd))), h("td", {}, better[r.better])))))));
+        columns.flatMap(([, show]) => ["single", "team"].map((f) => h("td", { class: "n" }, show(r[f])))), h("td", {}, better[r.better])))))));
 }
 
 // ---------- start ----------
@@ -474,7 +477,8 @@ async function start() {
   if (site.live) options.push(...site.models.map((m) => [m, MODEL[m] ?? m]));
   if (site.live) options.push(["scripted", "Scripted agents, no AI"]);
   if (!site.live && window.Worker) options.push(["browser", "Live in this browser"]);
-  if (site.recordings.length) options.push(["recorded", "Recordings"]);
+  if (site.recordings.some((r) => r.kind !== "scripted")) options.push(["recorded-ai", "Recordings of real AI"]);
+  if (site.recordings.length) options.push(["recorded", "Recordings, no AI"]);
   $("kind").append(...options.map(([value, text]) => h("option", { value }, text)));
   $("kind").value = site.live ? (site.models.length ? site.default_model : "scripted") : "recorded";
   $("mishap").append(...Object.entries(site.mishaps).map(([id, name]) => h("option", { value: id }, name)));

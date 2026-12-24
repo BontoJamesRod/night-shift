@@ -12,7 +12,7 @@ from nightshift.core.engine import Engine
 def lab(tmp_path, monkeypatch):
     for name in ("DATA", "RESULTS"):
         monkeypatch.setattr(experiment, name, tmp_path)
-    monkeypatch.setattr(experiment, "record", lambda *a: None)
+    monkeypatch.setattr(experiment, "record", lambda *a, **k: None)
     monkeypatch.setattr(experiment, "engine_for", lambda store, kind, model, limits: Engine(store, tmp_path / "shops", RuleAgent, limits))
     return tmp_path
 
