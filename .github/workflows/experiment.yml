@@ -1,0 +1,65 @@
+# One agent against the team, on a real open model, on GitHub's own machines.
+# Each machine takes one fault and one repeat, and runs both sides, so their times can be compared.
+name: Experiment
+on:
+  workflow_dispatch:
+  push:
+    branches: [free-ai]
+    paths: [.github/workflows/experiment.yml]
+permissions:
+  contents: read
+env:
+  MODEL: "qwen3.5:4b"
+  OLLAMA_CONTEXT_LENGTH: "16384"
+  OLLAMA_NUM_PARALLEL: "1"
+  OLLAMA_KEEP_ALIVE: "-1"
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      incidents: ${{ steps.list.outputs.incidents }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -q -r requirements.txt
+      - id: list
+        run: python -c "import json; from nightshift.shop.incidents import INCIDENTS; print('incidents=' + json.dumps(list(INCIDENTS)))" >> "$GITHUB_OUTPUT"
+  pair:
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        repeat: [0, 1, 2]
+        incident: ${{ fromJSON(needs.plan.outputs.incidents) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 240          # longer than both runs' own limits together, so that a slow run is scored and not lost
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -q -r requirements.txt
+      - name: Fetch Ollama and the model
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          sudo systemctl stop ollama || true
+          nohup ollama serve > ollama.log 2>&1 &
+          sleep 3
+          ollama pull "$MODEL" 2>&1 | tail -1
+          ollama run --verbose "$MODEL" "Reply with the word ready." 2>&1 | tail -8
+      - name: Both sides
+        run: |
+          rm -f recordings/*.json
+          python -m nightshift experiment run --open "$MODEL" --repeat ${{ matrix.repeat }} --incidents ${{ matrix.incident }}
+          cat results/*.jsonl
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pair-${{ matrix.incident }}-${{ matrix.repeat }}
+          path: |
+            results/*.jsonl
+            recordings/*.json
+            data/night.db
+            ollama.log
