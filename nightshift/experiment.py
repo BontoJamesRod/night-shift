@@ -17,7 +17,7 @@ import sys
 from datetime import date
 
 from .agents.claude import key_is_set
-from .app import DATA, RESULTS, engine_for, record
+from .app import DATA, OPEN_LIMITS, RESULTS, engine_for, record
 from .core.engine import Limits
 from .core.store import Budget, Store
 from .shop.incidents import INCIDENTS
@@ -39,7 +39,7 @@ def score(run: dict, events: list[dict]) -> dict:
 
 
 def _path(model: str):
-    return RESULTS / f"runs-{model}.jsonl"
+    return RESULTS / f"runs-{model.replace(':', '-')}.jsonl"        # Windows forbids colons in file names
 
 
 def load(model: str) -> list[dict]:
@@ -65,13 +65,13 @@ def estimate(model: str, incidents: list[str], repeats: int) -> tuple[float, str
     return total, "; ".join(basis)
 
 
-async def run_all(model: str, incidents: list[str], repeats: int, max_usd: float) -> None:
+async def run_all(model: str, incidents: list[str], repeats: int, max_usd: float, kind: str = "claude") -> None:
     RESULTS.mkdir(exist_ok=True)
     store = Store(DATA / "night.db")
     finished = {(r["incident"], r["flow"], r["repeat"]) for r in load(model)}
     jobs = [(i, f, n) for n in range(repeats) for i in incidents for f in ("single", "team") if (i, f, n) not in finished]
     random.Random(5).shuffle(jobs)          # so neither side always runs at a busier time
-    spent, limits, gate = 0.0, Limits(), asyncio.Semaphore(AT_ONCE)
+    spent, limits, gate = 0.0, OPEN_LIMITS if kind == "open" else Limits(), asyncio.Semaphore(1 if kind == "open" else AT_ONCE)
     refused: list[str] = []
     set_aside = 0.0
 
@@ -82,8 +82,8 @@ async def run_all(model: str, incidents: list[str], repeats: int, max_usd: float
                 refused.append(refused[0] if refused else f"the ${max_usd:.2f} limit leaves no room for another run")
                 return
             set_aside += limits.cap_usd
-            engine = engine_for(store, "claude", model, limits)
-            run_id = engine.create(incident, flow, "claude", model=model, experiment=True)
+            engine = engine_for(store, kind, model, limits)
+            run_id = engine.create(incident, flow, kind, model=model, experiment=True)
             try:
                 run = await engine.run(run_id)
             finally:
@@ -98,6 +98,9 @@ async def run_all(model: str, incidents: list[str], repeats: int, max_usd: float
             row = {"run_id": run_id, "incident": incident, "flow": flow, "repeat": repeat, "model": model, "date": date.today().isoformat(),
                    "usd": round(budget.confirmed(), 5), "usd_unconfirmed": round(budget.used() - budget.confirmed(), 5),
                    "seconds": round(times["report"] - times["alert_received"], 1),
+                   "tokens_in": sum(e["data"][k] for e in events if e["type"] == "model_call" for k in ("input", "cache_write", "cache_read")),
+                   "tokens_out": sum(e["data"]["output"] for e in events if e["type"] == "model_call"),
+                   "rejected": sum(e["type"] in ("output_rejected", "submission_returned") for e in events),
                    "model_calls": sum(e["type"] == "model_call" for e in events), "tool_calls": sum(e["type"] == "tool_called" for e in events),
                    **score(run, events)}
             with open(_path(model), "a", encoding="utf-8") as f:
@@ -150,6 +153,12 @@ def write_summary(model: str) -> dict:
 
 
 def command(args) -> None:
+    if args.open:
+        args.model = args.open
+        if args.action == "run":
+            asyncio.run(run_all(args.open, args.incidents, args.runs, math.inf, "open"))
+            write_summary(args.open)
+            return
     usd, basis = estimate(args.model, args.incidents, args.runs)
     if args.action == "estimate":
         print(f"{args.model}, {len(args.incidents)} incidents, {args.runs} runs a side.\nStill to run: about ${usd:.2f} ({basis}).")

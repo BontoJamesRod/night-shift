@@ -13,6 +13,8 @@ DEFAULT_MODEL = "claude-sonnet-5-6"
 
 
 def cost(model: str, usage: dict) -> float:
+    if model not in PRICES:
+        return 0.0              # an open model on your own machine: no bill
     prompt = usage["input"] + usage["cache_write"] + usage["cache_read"]
     p = HAIKU_LONG if model == "claude-haiku-5-5" and prompt > 100_000 else PRICES[model]
     return (usage["input"] * p[0] + usage["cache_write"] * p[1] + usage["cache_read"] * p[2] + usage["output"] * p[3]) / 1e6

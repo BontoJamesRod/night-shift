@@ -8,7 +8,6 @@ import shutil
 import time
 from pathlib import Path
 
-from .agents.claude import ClaudeAgent
 from .agents.prices import DEFAULT_MODEL, PRICES
 from .agents.scripted import HANG_STEP_S, RuleAgent
 from .core.engine import Engine, Limits
@@ -20,11 +19,17 @@ DATA = Path(os.environ.get("NIGHTSHIFT_DATA") or ROOT / "data")
 RECORDINGS = ROOT / "recordings"
 RESULTS = ROOT / "results"
 WEB = Path(__file__).parent / "web"
+# An open model on an ordinary processor is slow, so it gets far more time. Money is not the limit.
+OPEN_LIMITS = Limits(run_s=5400, step_s=2400, attempts=2, turns=10)
 
 
 def engine_for(store: Store, kind: str, model: str = DEFAULT_MODEL, limits: Limits | None = None, pace: float = 0.0,
                mishap: str | None = None) -> Engine:
+    if kind == "open":
+        from .agents.claude import OpenModelAgent           # imported late: scripted runs do not need the API library
+        return Engine(store, DATA / "shops", lambda role: OpenModelAgent(role, model), limits or OPEN_LIMITS)
     if kind == "claude":
+        from .agents.claude import ClaudeAgent
         if model not in PRICES:
             raise ValueError(f"unknown model {model}")
         return Engine(store, DATA / "shops", lambda role: ClaudeAgent(role, model), limits or Limits())
@@ -71,4 +76,4 @@ def recordings(folder: Path = RECORDINGS) -> list[dict]:
     for path in sorted(folder.glob("*.json")):
         data = json.loads(path.read_text("utf-8"))
         found.append({**{k: v for k, v in data.items() if k != "events"}, "recorded": True})
-    return sorted(found, key=lambda r: (r["kind"] != "claude", r["created"]))
+    return sorted(found, key=lambda r: (r["kind"] == "scripted", r["created"]))

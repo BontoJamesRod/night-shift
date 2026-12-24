@@ -30,6 +30,7 @@ def main() -> None:
     run.add_argument("incident", choices=INCIDENTS)
     run.add_argument("--flow", choices=["team", "single"], default="team")
     run.add_argument("--claude", action="store_true", help="use Claude (costs money); the default is scripted agents")
+    run.add_argument("--open", metavar="MODEL", help="use an open model served by Ollama on this computer, such as qwen3.5:9b")
     run.add_argument("--model", choices=PRICES, default=DEFAULT_MODEL)
     run.add_argument("--mishap", choices=MISHAPS, help="make one scripted agent misbehave")
     commands.add_parser("list", help="show the runs on this computer")
@@ -45,6 +46,7 @@ def main() -> None:
     exp = commands.add_parser("experiment", help="one agent against the team")
     exp.add_argument("action", choices=["estimate", "run", "report"])
     exp.add_argument("--model", choices=PRICES, default=DEFAULT_MODEL)
+    exp.add_argument("--open", metavar="MODEL", help="use an open model served by Ollama instead: free, but slow")
     exp.add_argument("--runs", type=int, default=3)
     exp.add_argument("--incidents", nargs="*", choices=list(INCIDENTS), default=list(INCIDENTS))
     exp.add_argument("--max-usd", type=float, help="stop starting new runs once this much is spent (required for run)")
@@ -72,11 +74,12 @@ def _do(args) -> None:
             sys.exit("ANTHROPIC_API_KEY is not set.")
         store = Store(DATA / "night.db")
         store.listeners.append(_print_event)
-        if args.mishap and (args.claude or args.flow != "team"):
+        if args.mishap and (args.claude or args.open or args.flow != "team"):
             sys.exit("--mishap works with the scripted team only.")
-        kind = "claude" if args.claude else "scripted"
-        engine = engine_for(store, kind, args.model, mishap=args.mishap)
-        extra = {"model": args.model} if args.claude else {"mishap": args.mishap} if args.mishap else {}
+        kind = "open" if args.open else "claude" if args.claude else "scripted"
+        model = args.open or args.model
+        engine = engine_for(store, kind, model, mishap=args.mishap)
+        extra = {"model": model} if kind != "scripted" else {"mishap": args.mishap} if args.mishap else {}
         run_id = engine.create(args.incident, args.flow, kind, **extra)
         _finish(asyncio.run(engine.run(run_id)))
     elif args.command == "resume":

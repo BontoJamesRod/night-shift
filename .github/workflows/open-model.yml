@@ -1,0 +1,48 @@
+# Runs the agents on a real open model, on GitHub's own machine. Free for a public repository.
+name: Open model
+on:
+  push:
+    branches: [free-ai]
+    paths: [.github/workflows/open-model.yml]
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ["qwen3.5:4b", "qwen3.5:9b", "granite4:7b-a1b-h", "ministral-3:8b", "gpt-oss:20b"]
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      OLLAMA_CONTEXT_LENGTH: "16384"
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_KEEP_ALIVE: "-1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -q -r requirements.txt
+      - name: Fetch Ollama and the model
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          sudo systemctl stop ollama || true
+          nohup ollama serve > ollama.log 2>&1 &
+          sleep 3
+          ollama pull "${{ matrix.model }}" 2>&1 | tail -1
+          df -h / | tail -1; free -h | head -2
+          ollama run --verbose "${{ matrix.model }}" "Reply with the word ready." 2>&1 | tail -12
+      - name: One incident, both ways
+        run: |
+          python -m nightshift experiment run --open "${{ matrix.model }}" --runs 1 --incidents bad-deploy wrong-timeout || true
+          cat results/*.jsonl; grep -iE "error|truncat" ollama.log | tail -5
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: probe-${{ strategy.job-index }}
+          path: |
+            results/*.jsonl
+            recordings/*
+            data/night.db
+            ollama.log

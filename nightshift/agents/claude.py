@@ -19,6 +19,7 @@ from .prices import cost, most_it_could_cost
 from .prompts import system_prompt
 
 MAX_TOKENS = 12_000
+OPEN_SERVER = os.environ.get("NIGHTSHIFT_OPEN_SERVER", "http://localhost:11434")      # where Ollama listens
 
 
 def key_is_set() -> bool:
@@ -30,6 +31,8 @@ class BadStop(RuntimeError):
 
 
 class ClaudeAgent:
+    max_tokens = MAX_TOKENS
+
     def __init__(self, role: str, model: str, effort: str = "medium", client=None):
         self.role, self.model, self.effort = role, model, effort
         self.client = client or shared_client()
@@ -74,14 +77,16 @@ class ClaudeAgent:
             ctx.save({"messages": messages})
         raise StartOver(f"no accepted answer within {ctx.limits.turns} turns")
 
+    def _options(self) -> dict:
+        return {"output_config": {"effort": self.effort}, "cache_control": {"type": "ephemeral"}}
+
     async def _ask(self, ctx: Context, system: str, tools: list, messages: list, turn: int):
         size = len(system) + len(json.dumps(tools)) + len(json.dumps(messages, ensure_ascii=False))
-        reservation = ctx.budget.reserve(ctx.node.id, most_it_could_cost(self.model, size, MAX_TOKENS))
+        reservation = ctx.budget.reserve(ctx.node.id, most_it_could_cost(self.model, size, self.max_tokens))
         began = time.monotonic()
         try:
             reply = await self.client.messages.create(
-                model=self.model, max_tokens=MAX_TOKENS, system=system, tools=tools, messages=messages,
-                output_config={"effort": self.effort}, cache_control={"type": "ephemeral"})
+                model=self.model, max_tokens=self.max_tokens, system=system, tools=tools, messages=messages, **self._options())
         except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as error:
             ctx.budget.settle(reservation, 0, {})
             raise FatalAgentError("The API refused the key in ANTHROPIC_API_KEY.") from error
@@ -101,7 +106,31 @@ class ClaudeAgent:
         return reply
 
 
+class OpenModelAgent(ClaudeAgent):
+    """The same agent, talking to an open model on this machine through Ollama.
+
+    Ollama accepts Anthropic's message format, so only the options differ. It does not
+    enforce tool schemas, which leaves that job to the engine's own checks.
+    """
+
+    max_tokens = 2_000          # a processor without a graphics card writes a few words a second
+
+    def __init__(self, role: str, model: str, client=None):
+        super().__init__(role, model, client=client or open_client())
+
+    def _options(self) -> dict:
+        return {"thinking": {"type": "disabled"}, "temperature": 0.3}
+
+
 _client = None
+_open_client = None
+
+
+def open_client():
+    global _open_client
+    if _open_client is None:
+        _open_client = anthropic.AsyncAnthropic(base_url=OPEN_SERVER, api_key="not-needed", auth_token=None, timeout=1800, max_retries=1)
+    return _open_client
 
 
 def shared_client():
