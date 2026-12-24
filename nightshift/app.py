@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import random
 import shutil
 import time
 from pathlib import Path
@@ -13,12 +14,15 @@ from .agents.scripted import HANG_STEP_S, RuleAgent
 from .core.engine import Engine, Limits
 from .core.store import Store
 from .shop.incidents import ALL
+from .shop.shop import Shop
 
 ROOT = Path(__file__).parent.parent
 DATA = Path(os.environ.get("NIGHTSHIFT_DATA") or ROOT / "data")
 RECORDINGS = ROOT / "recordings"
 RESULTS = ROOT / "results"
 WEB = Path(__file__).parent / "web"
+PAGES = {"/", "/search", "/account", "/checkout"}
+SCRIPT_PACE = 0.55          # scripted agents pause so that a person can follow the timeline
 # An open model on an ordinary processor is slow, so it gets far more time. Money is not the limit.
 OPEN_LIMITS = Limits(run_s=5400, step_s=2400, attempts=2, turns=10)
 
@@ -26,7 +30,7 @@ OPEN_LIMITS = Limits(run_s=5400, step_s=2400, attempts=2, turns=10)
 def engine_for(store: Store, kind: str, model: str = DEFAULT_MODEL, limits: Limits | None = None, pace: float = 0.0,
                mishap: str | None = None) -> Engine:
     if kind == "open":
-        from .agents.claude import OpenModelAgent           # imported late: scripted runs do not need the API library
+        from .agents.claude import OpenModelAgent  # imported late: scripted runs do not need the API library
         return Engine(store, DATA / "shops", lambda role: OpenModelAgent(role, model), limits or OPEN_LIMITS)
     if kind == "claude":
         from .agents.claude import ClaudeAgent
@@ -52,6 +56,25 @@ def describe(run: dict) -> dict:
 
 def incident_cards() -> list[dict]:
     return [{"id": i.id, "title": i.title, "difficulty": i.difficulty, "alert": i.alert, "detail": i.detail} for i in ALL]
+
+
+class ShopClosed(RuntimeError):
+    pass
+
+
+def visit_shop(run: dict, page: str) -> dict:
+    """Open one page of a run's shop, as a customer would."""
+    folder = DATA / "shops" / run["id"]
+    if not (folder / "observed.json").exists():
+        raise ShopClosed("The shop is not open yet.")
+    if run["status"] == "applying":
+        raise ShopClosed("The shop is being repaired.")
+    shop, rng = Shop(folder), random.Random()
+    args = {"/search": {"q": "moss"}, "/account": {"customer": rng.randrange(1, 2500)},
+            "/checkout": {"customer": rng.randrange(1, 2500), "product": rng.randint(1, 12)}}.get(page, {})
+    reply = shop.request(page, rng, **args)
+    shop.close()
+    return {"status": reply.status, "ms": round(reply.ms), "body": reply.body}
 
 
 def record(store: Store, run_id: str, folder: Path = RECORDINGS) -> Path:

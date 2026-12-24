@@ -10,7 +10,6 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import random
 import re
 import secrets
 import time
@@ -30,16 +29,28 @@ from starlette.staticfiles import StaticFiles
 from .agents.claude import key_is_set
 from .agents.prices import DEFAULT_MODEL, PRICES
 from .agents.scripted import MISHAPS
-from .app import DATA, RECORDINGS, RESULTS, WEB, clean, describe, engine_for, engine_to_resume, incident_cards, recordings
+from .app import (
+    DATA,
+    PAGES,
+    RECORDINGS,
+    RESULTS,
+    SCRIPT_PACE,
+    WEB,
+    ShopClosed,
+    clean,
+    describe,
+    engine_for,
+    engine_to_resume,
+    incident_cards,
+    recordings,
+    visit_shop,
+)
 from .core.flows import FLOWS
 from .core.store import RunBusy, Store
 from .shop.incidents import INCIDENTS
-from .shop.shop import Shop
 
 log = logging.getLogger("nightshift")
 LOCAL_HOSTS = ["localhost", "127.0.0.1"]
-PAGES = {"/", "/search", "/account", "/checkout"}
-SCRIPT_PACE = 0.55          # scripted agents pause so that a person can follow the timeline
 MAX_BODY = 4096             # bytes; every request we accept is far smaller
 
 # Public mode only
@@ -208,20 +219,12 @@ def make_app(store: Store | None = None, public: bool = False, hosts: list[str] 
     async def visit(request):
         """Use the broken shop as a customer would."""
         data, run = await body(request), own_run(request)
-        folder = DATA / "shops" / run["id"]
         if data.get("path") not in PAGES:
             raise HTTPException(400, "The shop has no such page.")
-        if not (folder / "observed.json").exists():
-            raise HTTPException(409, "The shop is not open yet.")
-        if run["status"] == "applying":
-            raise HTTPException(409, "The shop is being repaired.")
-        shop = Shop(folder)
-        rng = random.Random()
-        args = {"/search": {"q": "moss"}, "/account": {"customer": rng.randrange(1, 2500)},
-                "/checkout": {"customer": rng.randrange(1, 2500), "product": rng.randint(1, 12)}}.get(data["path"], {})
-        reply = shop.request(data["path"], rng, **args)
-        shop.close()
-        return JSONResponse({"status": reply.status, "ms": round(reply.ms), "body": reply.body})
+        try:
+            return JSONResponse(visit_shop(run, data["path"]))
+        except ShopClosed as closed:
+            raise HTTPException(409, str(closed)) from None
 
     async def recording(request):
         name = request.path_params["name"]

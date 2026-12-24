@@ -18,7 +18,7 @@ def lab(tmp_path, monkeypatch):
 
 
 def test_runs_are_scored_saved_and_not_repeated(lab, capsys):
-    run = lambda: asyncio.run(experiment.run_all("m", ["bad-deploy", "false-alarm"], 1, 10))
+    run = lambda: asyncio.run(experiment.run_all("m", ["bad-deploy", "false-alarm"], 1, 10, "scripted"))
     run()
     rows = experiment.load("m")
     assert len(rows) == 4 and all(r["correct"] and r["fix_correct"] for r in rows)
@@ -59,3 +59,8 @@ def test_a_single_agent_win_is_reported_as_one():
 def test_intervals_are_wide_for_few_runs():
     low, high = experiment.wilson(3, 3)
     assert low < 0.5 and high == pytest.approx(1)
+
+
+def test_a_run_where_no_model_answered_is_not_a_result(lab, capsys):
+    asyncio.run(experiment.run_all("m", ["bad-deploy"], 1, 10, "open"))      # the scripted stand-ins never call a model
+    assert experiment.load("m") == [] and "no model ever answered" in capsys.readouterr().out

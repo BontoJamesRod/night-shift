@@ -113,13 +113,13 @@ class OpenModelAgent(ClaudeAgent):
     enforce tool schemas, which leaves that job to the engine's own checks.
     """
 
-    max_tokens = 2_000          # a processor without a graphics card writes a few words a second
+    max_tokens = 4_000          # a processor without a graphics card writes a few words a second
 
     def __init__(self, role: str, model: str, client=None):
         super().__init__(role, model, client=client or open_client())
 
     def _options(self) -> dict:
-        return {"thinking": {"type": "disabled"}, "temperature": 0.3}
+        return {"thinking": {"type": "disabled"}, "extra_body": {"temperature": 0.3}}
 
 
 _client = None

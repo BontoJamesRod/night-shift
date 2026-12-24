@@ -1,6 +1,8 @@
 // The whole interface is drawn from one list of events. Live runs stream the list in;
 // replays load it from a file. view() works out what was true at a given moment.
 
+import * as local from "./live.js";
+
 const $ = (id) => document.getElementById(id);
 const WHO = { lead: "Lead", logs: "Logs", changes: "Changes", metrics: "Metrics", reviewer: "Reviewer", single: "One agent" };
 const MODEL = { "claude-opus-5-6": "Claude Opus 5.6", "claude-sonnet-5-6": "Claude Sonnet 5.6", "claude-haiku-5-5": "Claude Haiku 5.5" };
@@ -36,7 +38,8 @@ async function get(path) {
   if (!reply.ok) throw new Error(String(reply.status));
   return reply.json();
 }
-async function post(path, data) {
+async function post(path, data, inBrowser = run?.info.local) {
+  if (inBrowser) return local.request(path, data);
   const reply = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
   const body = await reply.json();
   if (!reply.ok) throw new Error(body.error ?? "That did not work.");
@@ -123,14 +126,15 @@ function draw() {
 
   // Panels hold text people read and buttons they press, so redraw them only when they change.
   const count = marks.filter((m) => m.shown <= t + 1e-6).length;
-  const key = [run.info.id, count, chosen, run.info.status, run.info.interrupted, run.live].join("|");
+  const key = [run.info.id, count, chosen, run.restarting, run.info.status, run.info.interrupted, run.live].join("|");
   if (key === drawn) return;
   drawn = key;
   drawVertical(v);
   drawDecision(v);
   drawReport(v);
   drawDetail(v);
-  $("shop").hidden = !run.live || !v.alert || !site.live;
+  $("shop").hidden = !run.live || !v.alert || !(site.live || run.info.local);
+  $("plug").hidden = !(run.live && run.info.local && run.info.status === "running" && !run.info.interrupted && v.nodes.size && local.isSaved());
 }
 
 function drawTiles(v) {
@@ -214,10 +218,10 @@ function drawVertical(v) {
 
 function drawDecision(v) {
   const box = $("decision");
-  const live = run.live && site.live;
+  const live = run.live && (site.live || run.info.local);
   if (live && run.info.interrupted) {
     box.replaceChildren(h("div", { class: "ask" }, h("div", {}, h("b", {}, "This run was interrupted"), h("p", {}, "Finished steps are saved. Resuming picks up from there.")),
-      h("div", { class: "buttons" }, h("button", { type: "button", class: "main", onclick: (e) => act(e, `api/runs/${run.info.id}/resume`, {}) }, "Resume"))));
+      h("div", { class: "buttons" }, h("button", { type: "button", class: "main", disabled: Boolean(run.restarting), onclick: (e) => act(e, `api/runs/${run.info.id}/resume`, {}) }, "Resume"))));
   } else if (v.finished) {
     const outcome = v.health ? `Errors ${v.health.error_rate_pct}%, checkout success ${v.health.checkout_success_pct}%, over ${v.health.minutes} more minutes of customers.` : "";
     box.replaceChildren(h("div", { class: "told" }, h("b", {}, v.finished.reason),
@@ -286,13 +290,13 @@ function handed(o) {
 function open(info, live) {
   run?.stream?.close();
   offline(false);
-  if (location.hash.slice(1) !== info.id) history.replaceState(null, "", `#${info.id}`);      // so the address can be shared
+  if (!info.local && location.hash.slice(1) !== info.id) history.replaceState(null, "", `#${info.id}`);      // so the address can be shared
   run = { info, events: [], live, at: 0, playing: !live, end: 0 };
   chosen = null; drawn = "";
   $("run").hidden = false;
   $("run-title").textContent = title(info.incident);
   const who = info.kind === "scripted" ? "Scripted agents, no AI" : MODEL[info.model] ?? info.model;
-  $("run-note").textContent = `${who}. ${info.flow === "team" ? "Team with reviewer" : "One agent"}. ${live ? "Live" : `Recorded ${new Date(info.created * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}`}.${info.mishap ? ` Staged failure: ${mishapName(info.mishap).toLowerCase()}.` : ""}`;
+  $("run-note").textContent = `${who}. ${info.flow === "team" ? "Team with reviewer" : "One agent"}. ${live ? (info.local ? "Live in this browser" : "Live") : info.local ? "Replayed from this browser" : `Recorded ${new Date(info.created * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}`}.${info.mishap ? ` Staged failure: ${mishapName(info.mishap).toLowerCase()}.` : ""}`;
   $("past").value = info.id;
   $("visit").textContent = "Visit a page to see what a customer sees right now.";
 }
@@ -300,6 +304,7 @@ function open(info, live) {
 function follow(info) {
   open(info, true);
   const mine = run;
+  if (info.local) { mine.events = local.events(info.id); mine.lastArrival = performance.now(); draw(); return; }
   mine.stream = new EventSource(`api/runs/${info.id}/events`);
   mine.stream.onopen = () => { mine.events = []; drawn = ""; offline(false); };       // a reconnect sends the history again
   mine.stream.onerror = () => { mine.lastArrival = null; if (run === mine) offline(true); };        // server gone: stop the clock
@@ -311,16 +316,16 @@ function follow(info) {
     if (["finished", "stopped"].includes(mine.info.status)) mine.stream.close();
   });
 }
-function offline(yes) {
+function offline(yes, text = "Lost contact with the server. Trying again. Finished steps are saved.") {
   $("offline").hidden = !yes;
-  $("offline").textContent = yes ? "Lost contact with the server. Trying again. Finished steps are saved." : "";
+  $("offline").textContent = yes ? text : "";
 }
 
 async function replay(info) {
   open(info, false);
   const mine = run;
   const path = info.recorded ? `recordings/${info.id}.json` : `api/runs/${info.id}/history`;
-  try { mine.events = (await get(path)).events; } catch { say("That recording could not be loaded."); return; }
+  try { mine.events = (await (info.local ? local.request(path) : get(path))).events; } catch { say("That recording could not be loaded."); return; }
   if (run !== mine) return;
   mine.end = clockOf(mine.events).at(-1).shown;
   $("speed").value = mine.end > 60 ? "12" : mine.end > 20 ? "4" : "1";
@@ -344,9 +349,9 @@ function say(text) { $("message").textContent = text; }
 
 async function choose(incident) {
   say("");
-  const kind = $("kind").value, mishap = kind === "scripted" || kind === "recorded" ? $("mishap").value || null : null;
+  const kind = $("kind").value, scripted = kind === "scripted" || kind === "browser", mishap = scripted ? $("mishap").value || null : null;
   const flow = $("flow").value;
-  if (!site.live || kind === "recorded") {
+  if (kind === "recorded") {
     $("mishap").value = "";                  // staged failures are recorded for one fault each
     showSetup();
     const plain = site.recordings.filter((r) => r.incident === incident && !r.mishap);
@@ -355,8 +360,11 @@ async function choose(incident) {
     else { if (found.flow !== flow) say(`There is no recording with ${flow === "team" ? "a team" : "one agent"}, so this is the other one.`); replay(found); }
     return;
   }
+  const inBrowser = kind === "browser";
+  if (inBrowser && !(await goLive())) return;
   try {
-    const info = await post("api/runs", { incident, flow, kind: kind === "scripted" ? "scripted" : "claude", model: kind === "scripted" ? null : kind, mishap });
+    const info = await post("api/runs", { incident, flow, kind: scripted ? "scripted" : "claude", model: scripted ? null : kind, mishap }, inBrowser);
+    info.local = inBrowser;
     site.runs.unshift(info);
     listPast();
     follow(info);
@@ -394,11 +402,60 @@ function drawExperiment(x) {
 // ---------- start ----------
 
 function showSetup() {
-  const kind = $("kind").value, staged = kind === "scripted" || kind === "recorded";
+  const kind = $("kind").value, staged = ["scripted", "browser", "recorded"].includes(kind);
   $("mishap-label").hidden = !staged;
   if (!staged) $("mishap").value = "";
   if ($("mishap").value) $("flow").value = "team";        // only the team has other agents to catch the mistake
   $("flow").disabled = Boolean($("mishap").value);
+}
+
+// ---------- the version that runs inside this browser ----------
+
+async function goLive() {
+  const button = $("golive-button");
+  button.disabled = true;
+  button.textContent = "Starting...";
+  say("Starting the shop in your browser. The first time takes a moment, because it downloads Python.");
+  try {
+    await local.start();
+    $("golive").hidden = true;
+    $("kind").value = "browser";
+    showSetup();
+    say("");
+    return true;
+  } catch (error) {
+    button.disabled = false;
+    button.textContent = "Try again";
+    say(`${error.message} The recordings still work.`);
+    $("kind").value = "recorded";
+    return false;
+  }
+}
+
+local.watch((id, info) => {
+  const known = site.runs.find((r) => r.id === id);
+  if (known && info) Object.assign(known, info);
+  if (run?.info.id !== id || !run.live) return;
+  if (info) run.info = info; else run.lastArrival = performance.now();
+  draw();
+});
+
+async function pull() {
+  const mine = run;
+  $("plug").hidden = true;
+  mine.info = { ...mine.info, interrupted: true };
+  mine.lastArrival = null;
+  mine.restarting = true;
+  offline(true, "You killed it. Everything in memory is gone. Starting again from the saved files...");
+  draw();
+  try {
+    const past = await local.pullThePlug(mine.info.id);
+    mine.events = past.events;
+    drawn = "";
+  } catch (error) { say(error.message); }
+  mine.restarting = false;
+  offline(false);
+  if (run === mine) draw();
 }
 
 function openById(id) {
@@ -415,11 +472,15 @@ async function start() {
   const options = [];
   if (site.live) options.push(...site.models.map((m) => [m, MODEL[m] ?? m]));
   if (site.live) options.push(["scripted", "Scripted agents, no AI"]);
+  if (!site.live && window.Worker) options.push(["browser", "Live in this browser"]);
   if (site.recordings.length) options.push(["recorded", "Recordings"]);
   $("kind").append(...options.map(([value, text]) => h("option", { value }, text)));
   $("kind").value = site.live ? (site.models.length ? site.default_model : "scripted") : "recorded";
   $("mishap").append(...Object.entries(site.mishaps).map(([id, name]) => h("option", { value: id }, name)));
   $("kind").onchange = showSetup;
+  $("golive").hidden = site.live || !window.Worker;
+  $("golive-button").onclick = async () => { if (await goLive()) { say("Ready. Choose a fault, and it breaks for real."); $("tiles").scrollIntoView({ block: "center" }); } };
+  $("plug").onclick = pull;
   $("mishap").onchange = () => {
     showSetup();
     const kept = $("kind").value === "recorded" && site.recordings.find((r) => r.mishap === $("mishap").value);

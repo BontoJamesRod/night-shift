@@ -85,6 +85,8 @@ article h3:first-child { margin-top: 0; }
 
 .notice { background: var(--ink); color: #f1f6f0; max-width: 1132px; margin: 16px auto 0; padding: 12px 18px; }
 .opening { padding: 14px; }
+.golive { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; margin-top: 24px; }
+.golive p { flex: 1 1 340px; max-width: 75ch; }
 .how img { display: block; width: 100%; min-width: 720px; height: auto; margin-top: 12px; }
 .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px 28px; margin-top: 18px; }
 .facts dt { font-weight: 700; }

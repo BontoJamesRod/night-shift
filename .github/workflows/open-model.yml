@@ -11,9 +11,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        model: ["qwen3.5:4b", "qwen3.5:9b", "granite4:7b-a1b-h", "ministral-3:8b", "gpt-oss:20b"]
+        model: ["qwen3.5:4b", "granite4:7b-a1b-h", "ministral-3:8b", "gpt-oss:20b"]
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 150
     env:
       OLLAMA_CONTEXT_LENGTH: "16384"
       OLLAMA_NUM_PARALLEL: "1"

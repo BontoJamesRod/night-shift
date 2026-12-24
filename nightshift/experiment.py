@@ -94,6 +94,9 @@ async def run_all(model: str, incidents: list[str], repeats: int, max_usd: float
             if any(e["type"] == "node_failed" and "API" in e["data"]["reason"] for e in events):
                 refused.append(run["reason"] or "the API refused a request")     # not a fair result, so not recorded
                 return
+            if kind != "scripted" and not any(e["type"] == "model_call" for e in events):
+                refused.append("no model ever answered, so there is nothing to score")
+                return
             times = {e["type"]: e["at"] for e in events}
             row = {"run_id": run_id, "incident": incident, "flow": flow, "repeat": repeat, "model": model, "date": date.today().isoformat(),
                    "usd": round(budget.confirmed(), 5), "usd_unconfirmed": round(budget.used() - budget.confirmed(), 5),

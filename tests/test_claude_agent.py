@@ -7,7 +7,7 @@ import pytest
 from anthropic.types import Message
 from conftest import of
 
-from nightshift.agents.claude import ClaudeAgent, clean_schema
+from nightshift.agents.claude import ClaudeAgent, OpenModelAgent, clean_schema
 from nightshift.agents.prices import cost
 from nightshift.agents.prompts import BACKGROUND
 from nightshift.core.contracts import Diagnosis, Findings, Plan, Review
@@ -126,3 +126,21 @@ def test_prices_and_prompts():
     assert cost("claude-opus-5-6", {"input": 1e6, "cache_write": 0, "cache_read": 1e6, "output": 1e6}) == pytest.approx(24.2)
     assert cost("claude-haiku-5-5", {"input": 200_000, "cache_write": 0, "cache_read": 0, "output": 0}) == pytest.approx(0.1)
     assert not any(name in BACKGROUND for name in FORBIDDEN)
+
+
+@pytest.mark.parametrize("agent", [ClaudeAgent, OpenModelAgent])
+def test_the_real_library_accepts_and_sends_our_request(agent, go):
+    """The stand-in above takes any argument. This one goes through the real client, stopping only at the network."""
+    sent = []
+
+    def answer(request):
+        sent.append(json.loads(request.content))
+        return httpx2.Response(200, json=reply(GOOD).model_dump(mode="json"))
+    client = anthropic.AsyncAnthropic(api_key="test", http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(answer)))
+    run, _, _ = go(logs=agent("logs", "some-model" if agent is OpenModelAgent else "claude-sonnet-5-6", client=client))
+    assert len(sent) == 1 and sent[0]["max_tokens"] == agent.max_tokens
+    assert (sent[0].get("temperature") == 0.3) == (agent is OpenModelAgent)
+
+
+def test_open_models_cost_nothing():
+    assert cost("qwen3.5:4b", {"input": 9999, "cache_write": 0, "cache_read": 0, "output": 9999}) == 0

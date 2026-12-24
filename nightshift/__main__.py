@@ -9,6 +9,7 @@ import logging
 import os
 import shutil
 import sys
+import zipfile
 
 from .agents.claude import key_is_set
 from .agents.prices import DEFAULT_MODEL, PRICES
@@ -117,6 +118,10 @@ def build_site() -> None:
                                                  "recordings": recordings()}), "utf-8")
     results = RESULTS / "experiment.json"
     (site / "experiment.json").write_text(results.read_text("utf-8") if results.exists() else "null", "utf-8")
+    with zipfile.ZipFile(site / "project.zip", "w", zipfile.ZIP_DEFLATED) as archive:      # what browser.py needs
+        package = ROOT / "nightshift"
+        for path in sorted([*package.glob("*.py"), *(p for part in ("agents", "core", "shop") for p in (package / part).rglob("*.py"))]):
+            archive.write(path, path.relative_to(ROOT))
     print(f"{site} is ready. Any static host can serve it.")
 
 

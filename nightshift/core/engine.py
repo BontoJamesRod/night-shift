@@ -15,6 +15,7 @@ import asyncio
 import hashlib
 import json
 import shutil
+import sys
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass, field
@@ -116,7 +117,7 @@ class Engine:
         if run["status"] == "applying":
             await self._apply(run_id)
         elif run["status"] == "running":
-            observed = Observed(await asyncio.to_thread(self._sandbox, run))
+            observed = Observed(await _aside(self._sandbox, run))
             reason = await self._investigate(run_id, FLOWS[run["flow"]], observed)
             self._conclude(run_id, reason, observed)
 
@@ -295,12 +296,17 @@ class Engine:
             new = shop.apply_fix(fix, key=f"{run_id}:{fix}")    # safe to repeat after a crash
             shop.close()
             self.store.event(run_id, "fix_applied", fix=fix, already_done=not new)
-        health = await asyncio.to_thread(check_health, self.folder(run_id))
+        health = await _aside(check_health, self.folder(run_id))
         why = "The shop is healthy again." if health["healthy"] else "The fix was applied but the shop is still unhealthy."
         with self.store.together():
             self.store.event(run_id, "verified", **health)
             self.store.event(run_id, "run_finished", status="finished", reason=why)
             self.store.update_run(run_id, status="finished", reason=why)
+
+
+async def _aside(job: Callable, *args):
+    """Do slow work without blocking the timeline. A browser has no threads, so there it just runs."""
+    return job(*args) if sys.platform == "emscripten" else await asyncio.to_thread(job, *args)
 
 
 def proposal_code(run_id: str, fixes: list[str]) -> str:

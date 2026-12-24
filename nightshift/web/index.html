@@ -25,6 +25,10 @@
 <noscript><p class="notice">Night Shift draws its timeline with JavaScript, which is switched off in this browser.</p></noscript>
 <p id="offline" class="notice" role="alert" hidden></p>
 <main>
+  <div id="golive" class="panel golive" hidden>
+    <p><b>You are watching recordings.</b> You can also break the shop and approve fixes yourself. The whole project runs inside this browser: it downloads once, and nothing you do is sent anywhere.</p>
+    <button type="button" class="main" id="golive-button">Run it live here</button>
+  </div>
   <section aria-labelledby="faults-title">
     <div class="row">
       <h2 id="faults-title">Choose a fault</h2>
@@ -42,6 +46,7 @@
     <div class="row">
       <div><h2 id="run-title"></h2><p id="run-note" class="quiet"></p></div>
       <div class="setup">
+        <button type="button" id="plug" hidden>Pull the plug</button>
         <button type="button" id="again" hidden>Replay this run</button>
         <label class="past">Past runs <select id="past"></select></label>
       </div>

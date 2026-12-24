@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+import sys
 import time
 import uuid
 from contextlib import contextmanager
@@ -36,7 +37,8 @@ class Store:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(path, isolation_level=None, check_same_thread=False, timeout=10)
         self.db.row_factory = sqlite3.Row
-        self.db.execute("PRAGMA journal_mode=WAL")
+        # One plain file in the browser, so that copying it is a complete backup.
+        self.db.execute(f"PRAGMA journal_mode={'DELETE' if sys.platform == 'emscripten' else 'WAL'}")
         self.db.executescript(SCHEMA)
         if "visitor" not in {row["name"] for row in self.db.execute("PRAGMA table_info(runs)")}:
             self.db.execute("ALTER TABLE runs ADD COLUMN visitor TEXT")         # databases made before public mode
