@@ -3,13 +3,14 @@
 name: Experiment
 on:
   workflow_dispatch:
-  push:
-    branches: [free-ai]
-    paths: [.github/workflows/experiment.yml]
+    inputs:
+      model:
+        description: Any Ollama model that can use tools
+        default: "qwen3.5:4b"
 permissions:
   contents: read
 env:
-  MODEL: "qwen3.5:4b"
+  MODEL: ${{ inputs.model }}
   OLLAMA_CONTEXT_LENGTH: "16384"
   OLLAMA_NUM_PARALLEL: "1"
   OLLAMA_KEEP_ALIVE: "-1"

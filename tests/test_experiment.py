@@ -51,7 +51,7 @@ def test_saying_nothing_does_not_count_as_spotting_a_false_alarm():
 
 
 def test_a_single_agent_win_is_reported_as_one():
-    row = lambda flow, ok, usd: {"incident": "bad-deploy", "flow": flow, "correct": ok, "partly": False, "fix_correct": ok, "seconds": 5, "usd": usd, "model": "m", "date": "d"}
+    row = lambda flow, ok, usd: {"incident": "bad-deploy", "flow": flow, "correct": ok, "partly": False, "fix_correct": ok, "seconds": 5, "usd": usd, "repeat": 0, "model": "m", "date": "d"}
     assert experiment.summarise([row("single", True, .1), row("team", False, .3)])["incidents"][0]["better"] == "single"
     assert experiment.summarise([row("single", True, .1), row("team", True, .3)])["incidents"][0]["better"] == "single, on cost"
 
@@ -83,3 +83,13 @@ def test_results_from_several_machines_are_joined_once(lab, tmp_path, monkeypatc
 def test_one_machine_can_run_one_repeat(lab, capsys):
     asyncio.run(experiment.run_all("m", ["false-alarm"], 3, 10, "scripted", only=2))
     assert {r["repeat"] for r in experiment.load("m")} == {2}
+
+
+def test_the_summary_counts_what_the_reviewer_changed():
+    def row(flow, repeat, correct, first=None):
+        return {"incident": "bad-deploy", "flow": flow, "repeat": repeat, "model": "m", "date": "d", "usd": 0, "seconds": 1, "correct": correct,
+                "partly": False, "fix_correct": correct, **({"first_correct": first} if flow == "team" else {})}
+    s = experiment.summarise([row("single", 0, True), row("single", 1, True), row("single", 2, False),
+                              row("team", 0, False, True), row("team", 1, True, False), row("team", 2, False, None)])
+    assert s["reviewer"] == {"runs": 3, "right_before": 1, "right_after": 1, "repaired": 1, "spoiled": 1}
+    assert s["pairs"] == {"both": 1, "only_single": 1, "only_team": 0, "neither": 1}

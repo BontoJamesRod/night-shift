@@ -4,6 +4,8 @@
 import * as local from "./live.js";
 
 const $ = (id) => document.getElementById(id);
+// Older recordings say "disproved", which claims too much: the reviewer is sometimes wrong.
+const reviewText = (r) => r.review === "revised" ? "The reviewer challenged the first diagnosis and the lead changed it. The new one has not been reviewed." : r.review_text;
 const WHO = { lead: "Lead", logs: "Logs", changes: "Changes", metrics: "Metrics", reviewer: "Reviewer", single: "One agent" };
 const MODEL = { "claude-opus-5-6": "Claude Opus 5.6", "claude-sonnet-5-6": "Claude Sonnet 5.6", "claude-haiku-5-5": "Claude Haiku 5.5" };
 const maker = (r) => r.kind === "scripted" ? "Scripted agents, no AI" : r.kind === "open" ? `Real AI: the open model ${r.model}` : MODEL[r.model] ?? r.model;
@@ -199,7 +201,7 @@ function drawChart(v, span) {
       h("text", { x: x(v.decidedAt) + (near ? -5 : 5), y: height - 24, class: "small", "text-anchor": near ? "end" : null }, v.decision.approve ? "approved" : "rejected"));
   }
   const step = [1, 2, 5, 10, 20, 30, 60, 120, 300, 600, 1200].find((s) => (s / span) * (width - left) > 70) ?? 1800;
-  for (let s = 0; s < span; s += step) svg.append(h("text", { x: x(s), y: height - 4, class: "small" }, step >= 60 ? `${s / 60} min` : `${s} s`));
+  for (let s = 0; s < span && x(s) < x(span) - 24; s += step) svg.append(h("text", { x: x(s), y: height - 4, class: "small" }, step >= 60 ? `${s / 60} min` : `${s} s`));
   const focused = document.activeElement?.closest?.("#chart .bar")?.getAttribute("aria-label")?.split(",")[0];
   box.replaceChildren(svg);
   if (focused) [...svg.querySelectorAll('.bar[tabindex="0"]')].find((b) => b.getAttribute("aria-label").startsWith(focused))?.focus();
@@ -233,7 +235,7 @@ function drawDecision(v) {
     const waiting = live && run.info.status === "awaiting_approval";
     const send = (approve) => (e) => act(e, `api/runs/${run.info.id}/decision`, { approve, code: v.proposal.code });
     box.replaceChildren(h("div", { class: "ask" },
-      h("div", {}, v.report.fixes.map((f) => h("p", {}, h("b", {}, f.meaning))), h("p", {}, v.report.review_text), v.report.stopped && h("p", {}, `Stopped early. ${v.report.stopped}`)),
+      h("div", {}, v.report.fixes.map((f) => h("p", {}, h("b", {}, f.meaning))), h("p", {}, reviewText(v.report)), v.report.stopped && h("p", {}, `Stopped early. ${v.report.stopped}`)),
       waiting ? h("div", { class: "buttons" }, h("button", { type: "button", class: "main", onclick: send(true) }, "Approve fix"), h("button", { type: "button", onclick: send(false) }, "Reject"))
         : h("p", {}, "The recording ends here, waiting for a person. Nothing was changed.")));
   } else box.replaceChildren();
@@ -259,7 +261,7 @@ function drawReport(v) {
     r.causes.length > 0 && h("p", {}, h("b", {}, `Root cause: ${r.causes.map((c) => words(c.id)).join(" and ")}. `), `Confidence: ${r.confidence}.`),
     h("p", {}, `At its worst: ${r.impact.highest_error_rate_pct}% of requests failed, checkout success was ${r.impact.lowest_checkout_success_pct}%, slow pages took ${(r.impact.slowest_p95_ms / 1000).toFixed(1)} s.`),
     r.evidence.length > 0 && h("h3", {}, "Evidence, checked against the records"), r.evidence.length > 0 && cites(r.evidence),
-    r.review_text && h("h3", {}, "Review"), r.review_text && h("p", {}, r.review_text), r.review_reason && h("p", { class: "quiet" }, r.review_reason),
+    r.review_text && h("h3", {}, "Review"), r.review_text && h("p", {}, reviewText(r)), r.review_reason && h("p", { class: "quiet" }, r.review_reason),
     r.gaps.length > 0 && h("p", {}, r.gaps.join(" ")), r.stopped && h("p", {}, `Stopped early. ${r.stopped}`),
   ].filter(Boolean));
 }
@@ -397,6 +399,7 @@ function drawExperiment(x) {
   box.replaceChildren(
     h("p", {}, `${x.models.map((m) => MODEL[m] ?? `The open model ${m}`).join(", ")}, ${x.dates[0]}. ${x.complete ? "" : "Partial results: not every incident has three runs on each side yet."}`),
     h("p", {}, h("b", {}, "One agent: "), share(single)), h("p", {}, h("b", {}, "Team: "), share(team)),
+    !x.reviewer ? "" : h("p", {}, h("b", {}, "The reviewer: "), `the lead's first answer was right in ${x.reviewer.right_before} of ${x.reviewer.runs} team runs. The reviewer's challenges repaired ${x.reviewer.repaired} wrong answers and spoiled ${x.reviewer.spoiled} right ones, which left ${x.reviewer.right_after}.`),
     h("div", { class: "scroll", tabindex: 0, role: "region", "aria-label": "Results by incident" }, h("table", {},
       h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Incident"), columns.flatMap(([name]) => ["One agent", "Team"].map((who) => h("th", { class: "n", scope: "col" }, `${who}, ${name}`))), h("th", { scope: "col" }, "Better"))),
       h("tbody", {}, x.incidents.map((r) => h("tr", {}, h("td", {}, r.title),
@@ -480,7 +483,7 @@ async function start() {
   if (site.recordings.some((r) => r.kind !== "scripted")) options.push(["recorded-ai", "Recordings of real AI"]);
   if (site.recordings.length) options.push(["recorded", "Recordings, no AI"]);
   $("kind").append(...options.map(([value, text]) => h("option", { value }, text)));
-  $("kind").value = site.live ? (site.models.length ? site.default_model : "scripted") : "recorded";
+  $("kind").value = site.live ? (site.models.length ? site.default_model : "scripted") : site.recordings.some((r) => r.kind !== "scripted") ? "recorded-ai" : "recorded";
   $("mishap").append(...Object.entries(site.mishaps).map(([id, name]) => h("option", { value: id }, name)));
   $("kind").onchange = showSetup;
   $("golive").hidden = site.live || !window.Worker;
@@ -511,7 +514,10 @@ async function start() {
   const busy = site.runs.find((r) => r.interrupted || r.status === "running" || r.status === "awaiting_approval");
   if (openById(location.hash.slice(1))) { /* a shared link wins */ }
   else if (busy) follow(busy);
-  else if (site.recordings.length) replay(site.recordings.find((r) => r.incident === "two-faults") ?? site.recordings[0]);
+  else if (site.recordings.length) {
+    const first = (incident, real) => site.recordings.find((r) => r.incident === incident && r.flow === "team" && (r.kind !== "scripted") === real);
+    replay(first("wrong-timeout", true) ?? first("two-faults", false) ?? site.recordings[0]);      // in the first, the reviewer corrects the lead
+  }
   try { drawExperiment(await get("experiment.json")); } catch { drawExperiment(null); }
 }
 start();

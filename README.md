@@ -10,7 +10,9 @@ The shop it looks after, Quillfish, is invented and runs in a folder on your mac
 
 ![The interface: a grid of faults, a timeline of agents, and an incident report](docs/desktop.png)
 
-**Status:** the orchestrator, shop, safety checks, interface and replay are built and tested without AI. The Claude agents are written and tested against a stand-in API. **They have never been run against the real API, because I chose not to pay for it, so there are no accuracy, cost or speed results.** The recordings in this repository are from scripted agents and say so.
+**What I found:** with a small open AI model, one agent beat the team. It was right in 35 of 42 runs and the team in 24, and the team took about four times as long. The reviewer was a large part of the reason: it repaired 5 wrong answers and spoiled 11 right ones. [The details are below](#the-experiment).
+
+**What has not been run:** Claude. The Claude agents are written and tested against a stand-in API, but never against the real one, because I chose not to pay for it. Nothing here says how Claude would do.
 
 ## Try it
 
@@ -38,6 +40,8 @@ Open http://localhost:8017 and choose a fault. The scripted agents follow fixed 
 | Lead blames the wrong thing | The reviewer challenges it, and the lead corrects itself |
 
 **Use the terminal instead:** `run`, `list`, `approve`, `reject`, `resume` and `clean`. `python -m nightshift --help` explains them.
+
+**Use a free open model:** install [Ollama](https://ollama.com), set `OLLAMA_CONTEXT_LENGTH=16384`, run `ollama pull qwen3.5:4b`, then `python -m nightshift run bad-deploy --open qwen3.5:4b`. Without a graphics card, the experiment runs took from 3 to 72 minutes.
 
 **Use Claude:** set `ANTHROPIC_API_KEY` in your environment and start the server again. The key is only ever read from there. Each run has a hard cap of $1.50.
 
@@ -96,22 +100,62 @@ The database, slow queries, certificate, release code, failed migration and conn
 
 ## The experiment
 
-One agent against the team: the same 14 incidents, model, background text, read tools, checks and limits, at least three runs a side. Code scores the answers against a key the agents cannot see. **It has not been run, because it needs paid API access.** The runner and scoring are tested with scripted agents. Anyone with a key can run it:
+One agent against the team: the same 14 incidents, model, background text, read tools, evidence checks and limits per step, three runs a side. Code scores the answers against a key the agents cannot see. The model was Qwen 3.5 with 4 billion parameters, run for free on GitHub's machines on 24 December 2026.
 
-```
-python -m nightshift experiment estimate
-python -m nightshift experiment run --max-usd 30
-python -m nightshift experiment report
-```
+| 42 runs a side | One agent | Team |
+|---|---|---|
+| Correct root cause | **35** (95% range 69 to 92%) | **24** (42 to 71%) |
+| Correct fix | 36 | 25 |
+| Typical time | 6 min 45 s | 26 min 15 s |
+| Tokens per run | 43,000 | 155,000 |
 
-The estimate starts from guesses and switches to measured costs once there are some. The full run on Claude Sonnet 5.6 is guessed at about $24. An interrupted experiment carries on where it stopped.
+In the 42 matched pairs, only the single agent was right in 14, and only the team in 3.
 
-Limits to keep in mind if you run it:
+| Correct out of 3 | One agent | Team |
+|---|---|---|
+| Bad deploy | 3 | 2 |
+| Disk full | 3 | 3 |
+| Slow query | 3 | 0 |
+| Expired certificate | 3 | 3 |
+| Connection leak | 3 | 0 |
+| Wrong timeout | 3 | 3 |
+| Payments down | 3 | 3 |
+| Stale prices | 3 | 2 |
+| Traffic spike | 3 | 1 |
+| Broken migration | 1 | 2 |
+| Two faults at once | 0 | 1 |
+| False alarm | 1 | 1 |
+| Poisoned logs | 3 | 2 |
+| Innocent deploy | 3 | 1 |
 
+**Why the team lost.** I looked into this after seeing the scores, so treat it as an explanation to test, not a finding.
+
+- *The reviewer did harm.* The lead's first answer was right in 30 of 42 runs. The reviewer is told to try to disprove it, and this model gave way too easily. Challenges repaired 5 answers and spoiled 11. In all three "Connection leak" runs and all three "Slow query" runs, the lead was right until it was challenged.
+- *Handoffs lose information.* Even before the review, the team's 30 was below the single agent's 35. The lead sees only what the specialists pass on.
+
+**When a team is not worth it.** On this evidence: when one agent can hold all the evidence in one conversation, and when the reviewer is no stronger than the agent it is reviewing. The team did better only on "Broken migration" and "Two faults at once", by one run each, which is too little to rely on.
+
+**Evidence checks have a limit.** They proved that every accepted quote was real. They did not stop wrong conclusions drawn from real quotes.
+
+**What this does not show:**
+
+- It is one small model with its thinking step turned off. A stronger model may use a reviewer better.
+- The times are from machines with one slow processor and no graphics card, which answer one request at a time. The team's parallel steps could not save any time there.
+- I chose the model from a trial of four on two of these incidents. Granite 4 (7B) got 0 of 4 right, Ministral 3 (8B) 1 of 4, gpt-oss (20B) 2 of 4 and Qwen 4 of 4. After Granite failed, I made the messages for rejected answers clearer, for both sides.
 - Agents choose from a list of 13 causes, which is easier than a real outage.
 - I wrote both the incidents and the prompts, so they may suit each other.
-- Three runs per incident can show large differences only. The report gives 95% ranges.
-- Prices are in [`agents/prices.py`](nightshift/agents/prices.py), checked on 25 December 2026.
+- Three runs per incident can show large differences only, and repeats of one incident are not fully independent.
+
+Every run is in [`results/`](results), and the first of each three can be replayed on the site, wrong answers included.
+
+**Run it yourself.** With [Ollama](https://ollama.com) and `OLLAMA_CONTEXT_LENGTH=16384`, it is free. [`experiment.yml`](.github/workflows/experiment.yml) does the same on GitHub, on 42 machines.
+
+```
+python -m nightshift experiment run --open qwen3.5:4b
+python -m nightshift experiment report --open qwen3.5:4b
+```
+
+With Claude it costs money. The full run on Claude Sonnet 5.6 is guessed at about $24, at the prices in [`agents/prices.py`](nightshift/agents/prices.py), checked on 25 December 2026. `experiment estimate` works out the cost, and `experiment run --max-usd 30` sets a limit. An interrupted experiment carries on where it stopped.
 
 ## Tests
 
@@ -125,11 +169,12 @@ python tests/browser_check.py
 
 `pytest` covers the orchestrator with agents that hang, crash, lie, overspend and obey a poisoned log. It kills a real process mid-run and resumes it. The browser check opens every recording at three screen sizes, then uses the live server and the in-browser version: approve, reject, pull the plug, resume. [`ci.yml`](.github/workflows/ci.yml) runs all of this on GitHub, and builds the container.
 
-The recordings were made by a script that approved each fix. The exception is "Slow query" with the team, where the server was killed mid-run for real and nobody approved.
+There are two kinds of recording, and each is labelled. The 28 real AI runs come from the experiment and stop at the proposed fix. The 33 scripted ones were made by a script that approved each fix. The exception is "Slow query" with the team, where the server was killed mid-run for real and nobody approved.
 
 ## Known gaps
 
-- Whether a real model resists the poisoned log is untested. The code limits what it could do if it did not.
+- Whether a real model resists the poisoned log is still unknown. It was in six runs, but when I replayed their log searches, no agent had come across the planted text. The code limits what it could do if one obeyed it.
+- With a small model the reviewer does more harm than good. I have left it as it was tested. The next thing to try is a stronger model as the reviewer, or asking the lead to defend its answer before changing it.
 - A revised diagnosis is not reviewed a second time. The report says so.
 - It runs on one machine with SQLite. Public mode separates visitors with a cookie, not with accounts.
 - If Claude declines a request for safety reasons, the step is retried and then fails. There is no fallback model, because that would blur the experiment.

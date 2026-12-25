@@ -11,10 +11,17 @@ export const isSaved = () => saved !== null;
 export const watch = (callback) => { onStatus = callback; };
 
 export function start() {
-  starting ??= new Promise((resolve, reject) => {
+  return starting ??= launch().catch(async () => {               // a big download can fail once, so try a second time
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    return launch();
+  }).catch((error) => { starting = null; throw error; });
+}
+
+function launch() {
+  return new Promise((resolve, reject) => {
     worker = new Worker("worker.js", { type: "module" });
     worker.onerror = () => fail("This browser could not start the live version.");
-    const fail = (text) => { worker?.terminate(); worker = starting = null; reject(new Error(text)); };
+    const fail = (text) => { worker?.terminate(); worker = null; reject(new Error(text)); };
     worker.onmessage = ({ data }) => {
       const { kind, value } = data;
       if (kind === "ready") resolve();
@@ -29,7 +36,6 @@ export function start() {
     };
     worker.postMessage({ open: { code: new URL("project.zip", location.href).href, saved } });
   });
-  return starting;
 }
 
 export async function request(path, body = {}) {

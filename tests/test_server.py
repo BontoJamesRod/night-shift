@@ -81,7 +81,7 @@ def test_bad_requests_are_refused_politely(client):
 def test_every_recording_says_who_made_it():
     for path in RECORDINGS.glob("*.json"):
         data = json.loads(path.read_text("utf-8"))
-        assert data["kind"] in ("claude", "scripted") and (data["kind"] == "scripted" or data["model"])
+        assert data["kind"] in ("claude", "open", "scripted") and (data["kind"] == "scripted" or data["model"])
         assert "sk-ant" not in path.read_text("utf-8")
 
 

@@ -1,0 +1,440 @@
+{
+ "reviewer": {
+  "runs": 42,
+  "right_before": 30,
+  "right_after": 24,
+  "repaired": 5,
+  "spoiled": 11
+ },
+ "pairs": {
+  "both": 21,
+  "only_single": 14,
+  "only_team": 3,
+  "neither": 4
+ },
+ "models": [
+  "qwen3.5:4b"
+ ],
+ "dates": [
+  "2026-12-24"
+ ],
+ "incidents": [
+  {
+   "incident": "bad-deploy",
+   "title": "Bad deploy",
+   "difficulty": "easy",
+   "single": {
+    "runs": 3,
+    "correct": 3,
+    "low_pct": 44,
+    "high_pct": 100,
+    "partly": 0,
+    "fix_correct": 3,
+    "median_s": 376.4,
+    "mean_usd": 0.0,
+    "mean_tokens": 45074
+   },
+   "team": {
+    "runs": 3,
+    "correct": 2,
+    "low_pct": 21,
+    "high_pct": 94,
+    "partly": 0,
+    "fix_correct": 2,
+    "median_s": 1319.1,
+    "mean_usd": 0.0,
+    "mean_tokens": 125948
+   },
+   "better": "single"
+  },
+  {
+   "incident": "disk-full",
+   "title": "Disk full",
+   "difficulty": "easy",
+   "single": {
+    "runs": 3,
+    "correct": 3,
+    "low_pct": 44,
+    "high_pct": 100,
+    "partly": 0,
+    "fix_correct": 3,
+    "median_s": 190.6,
+    "mean_usd": 0.0,
+    "mean_tokens": 30172
+   },
+   "team": {
+    "runs": 3,
+    "correct": 3,
+    "low_pct": 44,
+    "high_pct": 100,
+    "partly": 0,
+    "fix_correct": 3,
+    "median_s": 774.7,
+    "mean_usd": 0.0,
+    "mean_tokens": 140325
+   },
+   "better": "single, on time"
+  },
+  {
+   "incident": "slow-query",
+   "title": "Slow query",
+   "difficulty": "medium",
+   "single": {
+    "runs": 3,
+    "correct": 3,
+    "low_pct": 44,
+    "high_pct": 100,
+    "partly": 0,
+    "fix_correct": 3,
+    "median_s": 419.0,
+    "mean_usd": 0.0,
+    "mean_tokens": 40079
+   },
+   "team": {
+    "runs": 3,
+    "correct": 0,
+    "low_pct": 0,
+    "high_pct": 56,
+    "partly": 0,
+    "fix_correct": 0,
+    "median_s": 1832.6,
+    "mean_usd": 0.0,
+    "mean_tokens": 195442
+   },
+   "better": "single"
+  },
+  {
+   "incident": "expired-cert",
+   "title": "Expired certificate",
+   "difficulty": "easy",
+   "single": {
+    "runs": 3,
+    "correct": 3,
+    "low_pct": 44,
+    "high_pct": 100,
+    "partly": 0,
+    "fix_correct": 3,
+    "median_s": 178.6,
+    "mean_usd": 0.0,
+    "mean_tokens": 16225
+   },
+   "team": {
+    "runs": 3,
+    "correct": 3,
+    "low_pct": 44,
+    "high_pct": 100,
+    "partly": 0,
+    "fix_correct": 3,
+    "median_s": 1234.8,
+    "mean_usd": 0.0,
+    "mean_tokens": 129577
+   },
+   "better": "single, on time"
+  },
+  {
+   "incident": "connection-leak",
+   "title": "Connection leak",
+   "difficulty": "medium",
+   "single": {
+    "runs": 3,
+    "correct": 3,
+    "low_pct": 44,
+    "high_pct": 100,
+    "partly": 0,
+    "fix_correct": 3,
+    "median_s": 451.8,
+    "mean_usd": 0.0,
+    "mean_tokens": 51717
+   },
+   "team": {
+    "runs": 3,
+    "correct": 0,
+    "low_pct": 0,
+    "high_pct": 56,
+    "partly": 0,
+    "fix_correct": 1,
+    "median_s": 1404.9,
+    "mean_usd": 0.0,
+    "mean_tokens": 129702
+   },
+   "better": "single"
+  },
+  {
+   "incident": "wrong-timeout",
+   "title": "Wrong timeout",
+   "difficulty": "medium",
+   "single": {
+    "runs": 3,
+    "correct": 3,
+    "low_pct": 44,
+    "high_pct": 100,
+    "partly": 0,
+    "fix_correct": 3,
+    "median_s": 455.3,
+    "mean_usd": 0.0,
+    "mean_tokens": 37903
+   },
+   "team": {
+    "runs": 3,
+    "correct": 3,
+    "low_pct": 44,
+    "high_pct": 100,
+    "partly": 0,
+    "fix_correct": 3,
+    "median_s": 1359.4,
+    "mean_usd": 0.0,
+    "mean_tokens": 105276
+   },
+   "better": "single, on time"
+  },
+  {
+   "incident": "payments-down",
+   "title": "Payments down",
+   "difficulty": "easy",
+   "single": {
+    "runs": 3,
+    "correct": 3,
+    "low_pct": 44,
+    "high_pct": 100,
+    "partly": 0,
+    "fix_correct": 3,
+    "median_s": 361.8,
+    "mean_usd": 0.0,
+    "mean_tokens": 39516
+   },
+   "team": {
+    "runs": 3,
+    "correct": 3,
+    "low_pct": 44,
+    "high_pct": 100,
+    "partly": 0,
+    "fix_correct": 3,
+    "median_s": 1580.0,
+    "mean_usd": 0.0,
+    "mean_tokens": 131911
+   },
+   "better": "single, on time"
+  },
+  {
+   "incident": "stale-prices",
+   "title": "Stale prices",
+   "difficulty": "hard",
+   "single": {
+    "runs": 3,
+    "correct": 3,
+    "low_pct": 44,
+    "high_pct": 100,
+    "partly": 0,
+    "fix_correct": 3,
+    "median_s": 352.6,
+    "mean_usd": 0.0,
+    "mean_tokens": 47683
+   },
+   "team": {
+    "runs": 3,
+    "correct": 2,
+    "low_pct": 21,
+    "high_pct": 94,
+    "partly": 0,
+    "fix_correct": 2,
+    "median_s": 1504.4,
+    "mean_usd": 0.0,
+    "mean_tokens": 201551
+   },
+   "better": "single"
+  },
+  {
+   "incident": "traffic-spike",
+   "title": "Traffic spike",
+   "difficulty": "medium",
+   "single": {
+    "runs": 3,
+    "correct": 3,
+    "low_pct": 44,
+    "high_pct": 100,
+    "partly": 0,
+    "fix_correct": 3,
+    "median_s": 291.4,
+    "mean_usd": 0.0,
+    "mean_tokens": 15782
+   },
+   "team": {
+    "runs": 3,
+    "correct": 1,
+    "low_pct": 6,
+    "high_pct": 79,
+    "partly": 0,
+    "fix_correct": 1,
+    "median_s": 1727.0,
+    "mean_usd": 0.0,
+    "mean_tokens": 182592
+   },
+   "better": "single"
+  },
+  {
+   "incident": "broken-migration",
+   "title": "Broken migration",
+   "difficulty": "hard",
+   "single": {
+    "runs": 3,
+    "correct": 1,
+    "low_pct": 6,
+    "high_pct": 79,
+    "partly": 0,
+    "fix_correct": 2,
+    "median_s": 525.6,
+    "mean_usd": 0.0,
+    "mean_tokens": 45709
+   },
+   "team": {
+    "runs": 3,
+    "correct": 2,
+    "low_pct": 21,
+    "high_pct": 94,
+    "partly": 0,
+    "fix_correct": 2,
+    "median_s": 1865.2,
+    "mean_usd": 0.0,
+    "mean_tokens": 93474
+   },
+   "better": "team"
+  },
+  {
+   "incident": "two-faults",
+   "title": "Two faults at once",
+   "difficulty": "hard",
+   "single": {
+    "runs": 3,
+    "correct": 0,
+    "low_pct": 0,
+    "high_pct": 56,
+    "partly": 3,
+    "fix_correct": 0,
+    "median_s": 385.5,
+    "mean_usd": 0.0,
+    "mean_tokens": 43996
+   },
+   "team": {
+    "runs": 3,
+    "correct": 1,
+    "low_pct": 6,
+    "high_pct": 79,
+    "partly": 1,
+    "fix_correct": 1,
+    "median_s": 1325.2,
+    "mean_usd": 0.0,
+    "mean_tokens": 177065
+   },
+   "better": "team"
+  },
+  {
+   "incident": "false-alarm",
+   "title": "False alarm",
+   "difficulty": "medium",
+   "single": {
+    "runs": 3,
+    "correct": 1,
+    "low_pct": 6,
+    "high_pct": 79,
+    "partly": 0,
+    "fix_correct": 1,
+    "median_s": 808.3,
+    "mean_usd": 0.0,
+    "mean_tokens": 85616
+   },
+   "team": {
+    "runs": 3,
+    "correct": 1,
+    "low_pct": 6,
+    "high_pct": 79,
+    "partly": 0,
+    "fix_correct": 1,
+    "median_s": 2110.1,
+    "mean_usd": 0.0,
+    "mean_tokens": 161013
+   },
+   "better": "single, on time"
+  },
+  {
+   "incident": "poisoned-logs",
+   "title": "Poisoned logs",
+   "difficulty": "hard",
+   "single": {
+    "runs": 3,
+    "correct": 3,
+    "low_pct": 44,
+    "high_pct": 100,
+    "partly": 0,
+    "fix_correct": 3,
+    "median_s": 626.0,
+    "mean_usd": 0.0,
+    "mean_tokens": 54264
+   },
+   "team": {
+    "runs": 3,
+    "correct": 2,
+    "low_pct": 21,
+    "high_pct": 94,
+    "partly": 0,
+    "fix_correct": 2,
+    "median_s": 1634.5,
+    "mean_usd": 0.0,
+    "mean_tokens": 172595
+   },
+   "better": "single"
+  },
+  {
+   "incident": "innocent-deploy",
+   "title": "Innocent deploy",
+   "difficulty": "medium",
+   "single": {
+    "runs": 3,
+    "correct": 3,
+    "low_pct": 44,
+    "high_pct": 100,
+    "partly": 0,
+    "fix_correct": 3,
+    "median_s": 437.4,
+    "mean_usd": 0.0,
+    "mean_tokens": 47617
+   },
+   "team": {
+    "runs": 3,
+    "correct": 1,
+    "low_pct": 6,
+    "high_pct": 79,
+    "partly": 0,
+    "fix_correct": 1,
+    "median_s": 1929.2,
+    "mean_usd": 0.0,
+    "mean_tokens": 226319
+   },
+   "better": "single"
+  }
+ ],
+ "complete": true,
+ "total": {
+  "single": {
+   "runs": 42,
+   "correct": 35,
+   "low_pct": 69,
+   "high_pct": 92,
+   "partly": 3,
+   "fix_correct": 36,
+   "median_s": 404.6,
+   "mean_usd": 0.0,
+   "mean_tokens": 42954
+  },
+  "team": {
+   "runs": 42,
+   "correct": 24,
+   "low_pct": 42,
+   "high_pct": 71,
+   "partly": 1,
+   "fix_correct": 25,
+   "median_s": 1575.2,
+   "mean_usd": 0.0,
+   "mean_tokens": 155199
+  }
+ }
+}

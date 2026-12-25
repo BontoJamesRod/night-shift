@@ -40,6 +40,12 @@ def score(run: dict, events: list[dict]) -> dict:
             "fixes": sorted(fixes), "review": report["review"] if report else None, "stopped": run["reason"]}
 
 
+def before_review(incident: str, events: list[dict]) -> dict:
+    """Whether the team's lead was right before the reviewer spoke. None if there was no first answer."""
+    first = next((e["data"]["output"] for e in events if e["type"] == "node_finished" and e["node"] == "diagnose"), None)
+    return {"first_correct": set(first["causes"]) == INCIDENTS[incident].causes if first else None}
+
+
 def _path(model: str):
     return RESULTS / f"runs-{model.replace(':', '-')}.jsonl"        # Windows forbids colons in file names
 
@@ -107,7 +113,7 @@ async def run_all(model: str, incidents: list[str], repeats: int, max_usd: float
                    "tokens_out": sum(e["data"]["output"] for e in events if e["type"] == "model_call"),
                    "rejected": sum(e["type"] in ("output_rejected", "submission_returned") for e in events),
                    "model_calls": sum(e["type"] == "model_call" for e in events), "tool_calls": sum(e["type"] == "tool_called" for e in events),
-                   **score(run, events)}
+                   **score(run, events), **(before_review(incident, events) if flow == "team" else {})}
             with open(_path(model), "a", encoding="utf-8") as f:
                 f.write(json.dumps(row) + "\n")
             if repeat == 0:
@@ -164,7 +170,15 @@ def summarise(rows: list[dict]) -> dict:
             table.append(entry)
     used = {t["incident"] for t in table}
     rows = [r for r in rows if r["incident"] in used]
-    return {"models": sorted({r["model"] for r in rows}), "dates": sorted({r["date"] for r in rows}), "incidents": table,
+    team = [r for r in rows if r["flow"] == "team" and "first_correct" in r]
+    single = {(r["incident"], r["repeat"]): r["correct"] for r in rows if r["flow"] == "single"}
+    pairs = [(single[r["incident"], r["repeat"]], r["correct"]) for r in rows if r["flow"] == "team" and (r["incident"], r["repeat"]) in single]
+    return {"reviewer": {"runs": len(team), "right_before": sum(bool(r["first_correct"]) for r in team), "right_after": sum(r["correct"] for r in team),
+                         "repaired": sum(r["correct"] and not r["first_correct"] for r in team),
+                         "spoiled": sum(bool(r["first_correct"]) and not r["correct"] for r in team)} if team else None,
+            "pairs": {"both": pairs.count((True, True)), "only_single": pairs.count((True, False)),
+                      "only_team": pairs.count((False, True)), "neither": pairs.count((False, False))},
+            "models": sorted({r["model"] for r in rows}), "dates": sorted({r["date"] for r in rows}), "incidents": table,
             "complete": len(table) == len(INCIDENTS) and all(t[f]["runs"] >= 3 for t in table for f in ("single", "team")),
             "total": {f: side([r for r in rows if r["flow"] == f]) for f in ("single", "team")} if rows else None}
 

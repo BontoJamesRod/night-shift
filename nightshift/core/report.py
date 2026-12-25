@@ -6,7 +6,7 @@ from ..shop.catalogue import CAUSES, FIXES
 
 REVIEW_TEXT = {
     "upheld": "The reviewer tried to disprove this and could not.",
-    "revised": "The reviewer disproved the first diagnosis. This is the revised one, which has not been reviewed again.",
+    "revised": "The reviewer challenged the first diagnosis and the lead changed it. The new one has not been reviewed.",
     "disputed": "The reviewer disagreed and the disagreement was not settled. Read both sides before approving.",
     "missing": "This diagnosis was not reviewed.",
     "not_used": "One agent worked alone, so there was no reviewer.",

@@ -97,6 +97,7 @@ table { border-collapse: collapse; width: 100%; margin-top: 14px; font-size: 14p
 th, td { text-align: left; padding: 7px 14px 7px 0; border-top: 1px solid var(--line); }
 thead th { border-top: 0; font-weight: 400; color: var(--ink-soft); vertical-align: bottom; }
 th.n, td.n { text-align: right; }
+td.n { white-space: nowrap; }
 #exp > p { max-width: 70ch; margin-top: 8px; }
 footer { padding-top: 24px; padding-bottom: 40px; font-size: 13px; }
 

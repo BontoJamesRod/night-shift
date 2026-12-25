@@ -17,6 +17,7 @@ import tempfile
 import threading
 import time
 import urllib.request
+from itertools import product
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -83,7 +84,7 @@ def in_browser(browser):
         page.get_by_role("button", name="Resume").click(timeout=60_000)
         page.get_by_role("button", name="Approve fix").wait_for(timeout=40_000)
         expect(page.locator("#report")).to_contain_text("failed migration")
-        expect(page.locator("#report")).to_contain_text("disproved the first diagnosis")
+        expect(page.locator("#report")).to_contain_text("challenged the first diagnosis")
         fits(page, f"live in the browser, {name}")
         assert not errors, errors
         page.close()
@@ -98,13 +99,15 @@ def replay_site(browser):
         errors = watch(page)
         page.goto(url)
         expect(page.locator("#report")).to_contain_text("Root cause")
-        for flow in ("team", "single"):
+        for kind, flow in product(("recorded-ai", "recorded"), ("team", "single")):
+            page.select_option("#kind", kind)
             page.select_option("#flow", flow)
             for tile in page.locator("#tiles button").all():
                 tile.click()
                 expect(page.locator("#run-title")).to_have_text(tile.text_content())
                 expect(page.locator("#report")).to_contain_text("Root cause")
                 expect(page.locator("#run-note")).to_contain_text("Team" if flow == "team" else "One agent")
+                expect(page.locator("#run-note")).to_contain_text("Its answer was" if kind == "recorded-ai" else "no AI")
                 expect(page.locator("#decision button")).to_have_count(0)       # a replay must not offer approval
                 fits(page, f"{name}: {tile.text_content()}")
         for mishap in page.locator("#mishap option").all()[1:]:
@@ -117,7 +120,7 @@ def replay_site(browser):
         expect(page.locator("#run-note")).to_contain_text("Staged failure")
         if name != "small phone":
             page.goto(url)
-            expect(page.locator("#decision")).to_contain_text("healthy again")
+            expect(page.locator("#report")).to_contain_text("Root cause")
             page.wait_for_timeout(300)
             page.screenshot(path=ROOT / "docs" / f"{name}.png", full_page=name == "phone")
         assert not errors, errors
